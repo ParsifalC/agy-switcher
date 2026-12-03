@@ -24,6 +24,31 @@ public struct SwitcherStatus: Sendable {
     }
 }
 
+public struct AddPreparationResult: Equatable, Sendable {
+    public let alreadySignedOut: Bool
+    public let autoSavedAccountName: String?
+    public let preservedAccountName: String?
+    public init(alreadySignedOut: Bool, autoSavedAccountName: String?, preservedAccountName: String?) {
+        self.alreadySignedOut = alreadySignedOut
+        self.autoSavedAccountName = autoSavedAccountName
+        self.preservedAccountName = preservedAccountName
+    }
+}
+
+public struct AddAccountResult: Equatable, Sendable {
+    public let preparation: AddPreparationResult
+    public let savedAccountName: String
+    public let refreshedExistingAccount: Bool
+    public let ignoredRequestedName: String?
+    public init(preparation: AddPreparationResult, savedAccountName: String,
+                refreshedExistingAccount: Bool, ignoredRequestedName: String? = nil) {
+        self.preparation = preparation
+        self.savedAccountName = savedAccountName
+        self.refreshedExistingAccount = refreshedExistingAccount
+        self.ignoredRequestedName = ignoredRequestedName
+    }
+}
+
 /// All sensitive state is encoded into one atomic, protected local vault.
 public struct SavedAccount: Codable, Equatable {
     public var id: UUID

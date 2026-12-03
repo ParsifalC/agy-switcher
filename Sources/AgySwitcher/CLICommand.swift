@@ -4,6 +4,7 @@ import AgyCore
 enum CLICommand: Equatable {
     case help
     case list
+    case add(name: String)
     case save(name: String)
     case switchAccount(target: String)
     case back
@@ -18,7 +19,7 @@ enum CLICommand: Equatable {
             return .help
         }
 
-        guard ["save", "list", "switch", "back", "undo", "recover"].contains(verb) else {
+        guard ["add", "save", "list", "switch", "back", "undo", "recover"].contains(verb) else {
             throw CLIError("未知命令。运行 agy-switcher help 查看用法。")
         }
         if rest == ["--help"] || rest == ["-h"] { return .help }
@@ -30,6 +31,12 @@ enum CLICommand: Equatable {
                 throw CLIError("用法：agy-switcher save [名称]。名称含空格时请加引号。")
             }
             return .save(name: try values.first.map { try validatedName($0) } ?? "")
+        case "add":
+            let values = try operands(rest)
+            guard values.count <= 1 else {
+                throw CLIError("用法：agy-switcher add [名称]。名称含空格时请加引号。")
+            }
+            return .add(name: try values.first.map { try validatedName($0) } ?? "")
         case "switch":
             let values = try operands(rest)
             guard values.count == 1 else {

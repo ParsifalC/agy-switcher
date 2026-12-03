@@ -8,18 +8,19 @@ enum CLIOutput {
     用法：agy-switcher <命令>
 
       save [名称]               保存当前已登录账号；省略名称时自动命名
+      add [名称]                保存当前账号，静默清空本机凭据并启动 Antigravity，等待登录新账号后自动保存
       list                      列出账号及当前状态（默认命令）
       switch <名称|序号|UUID>    切换到已保存的账号
       back                      回退到上一次切换前的状态（别名：undo）
       recover                   恢复中断的操作
       help                      显示帮助（也支持 --help、-h）
 
-    首次使用：先在 Antigravity 中登录第一个账号并保存，再登录第二个账号并保存。
-    以后使用已保存的有效登录凭据直接切换。
+    添加第二个账号：直接运行 agy-switcher add [名称]（不触发客户端登出，避免原账号凭据失效），
+    在打开的 Antigravity 中完成登录后会自动保存。
 
-      agy-switcher save "工作账号"
-      agy-switcher list
-      agy-switcher switch "工作账号"
+      agy-switcher save "个人"
+      agy-switcher add "工作"
+      agy-switcher switch "个人"
 
     切换优先匹配完整名称，再匹配 UUID，最后匹配从 1 开始的列表序号。
     例如，存在名为“2”的账号时，switch 2 会选择该账号；其他账号可使用 UUID。
@@ -57,9 +58,34 @@ enum CLIOutput {
         lines.append(status.pendingRecovery ? "中断操作：有（agy-switcher recover）" : "中断操作：无")
         if status.accounts.count < 2 {
             lines.append("")
-            lines.append("首次使用：先登录第一个账号并运行 agy-switcher save，再登录第二个账号并保存；以后使用 agy-switcher switch 切换。")
+            lines.append("首次使用：运行 agy-switcher add [名称] 即可保留当前账号并在登录新账号后自动保存；以后使用 agy-switcher switch 切换。")
         }
         return lines.joined(separator: "\n")
+    }
+
+    static func addWaitingNotice(_ result: AddPreparationResult) -> String {
+        let prefix: String
+        if result.alreadySignedOut {
+            prefix = "当前已是未登录状态，已打开 Antigravity。"
+        } else if let saved = result.autoSavedAccountName {
+            prefix = "已自动保存原账号「\(plainText(saved))」，静默清空本机凭据并启动 Antigravity（未触发服务端登出）。"
+        } else if let preserved = result.preservedAccountName {
+            prefix = "已保留并更新原账号「\(plainText(preserved))」，静默清空本机凭据并启动 Antigravity（未触发服务端登出）。"
+        } else {
+            prefix = "已静默清空本机凭据并启动 Antigravity（未触发服务端登出）。"
+        }
+        return "\(prefix)\n请在 Antigravity 中登录新账号，登录完成后将自动保存（按 Ctrl+C 取消，可运行 agy-switcher back 切回原账号）..."
+    }
+
+    static func addCompletedReceipt(_ result: AddAccountResult) -> String {
+        let name = plainText(result.savedAccountName)
+        if result.refreshedExistingAccount {
+            if let ignored = result.ignoredRequestedName {
+                return "检测到登录的是已有账号「\(name)」，已刷新其凭据（未更名为「\(plainText(ignored))」）。"
+            }
+            return "检测到登录的是已有账号「\(name)」，已刷新其凭据。"
+        }
+        return "已添加并保存新账号「\(name)」。"
     }
 
     static func currentAccount(_ status: SwitcherStatus) -> String {
@@ -70,6 +96,11 @@ enum CLIOutput {
             return "\(plainText(label))（未保存）"
         }
         return status.pendingRecovery ? "等待恢复" : "未登录"
+    }
+
+    static func writeProgress(_ message: String) {
+        let readable = message.components(separatedBy: .newlines).map(plainText).joined(separator: "\n")
+        FileHandle.standardError.write(Data("\(readable)\n".utf8))
     }
 
     static func writeError(_ message: String) {

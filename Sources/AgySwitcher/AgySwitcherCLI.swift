@@ -13,7 +13,9 @@ struct AgySwitcherCLI {
                 return
             }
             let engine = try LiveEnvironment.makeEngine()
-            let output = try await CLIExecutor(engine: engine).run(command)
+            let output = try await CLIExecutor(engine: engine, onProgress: { line in
+                CLIOutput.writeProgress(line)
+            }).run(command)
             print(output)
         } catch {
             CLIOutput.writeError(error.localizedDescription)
@@ -24,6 +26,7 @@ struct AgySwitcherCLI {
 
 struct CLIExecutor {
     let engine: SwitcherEngine
+    var onProgress: (@Sendable (String) -> Void)?
 
     func run(_ command: CLICommand) async throws -> String {
         switch command {
@@ -31,6 +34,14 @@ struct CLIExecutor {
             return CLIOutput.help
         case .list:
             return CLIOutput.accountList(try await engine.status())
+        case .add(let name):
+            let notify = onProgress
+            return try await perform {
+                let result = try await engine.addAccount(name: name) { preparation in
+                    notify?(CLIOutput.addWaitingNotice(preparation))
+                }
+                return CLIOutput.addCompletedReceipt(result)
+            }
         case .save(let name):
             return try await perform("已保存当前账号。") {
                 try await engine.saveCurrent(name: name)
@@ -53,8 +64,16 @@ struct CLIExecutor {
     }
 
     private func perform(_ receipt: String, action: () async throws -> Void) async throws -> String {
-        do {
+        try await perform {
             try await action()
+            return receipt
+        }
+    }
+
+    private func perform(action: () async throws -> String) async throws -> String {
+        let receipt: String
+        do {
+            receipt = try await action()
         } catch {
             let reason = error.localizedDescription
             // A failed operation can leave a recoverable journal. Preserve the original error.

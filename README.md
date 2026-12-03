@@ -61,11 +61,13 @@ Windows 使用相同的 `git clone` 和 `swift build -c release` 命令，并在
 agy-switcher save "个人"
 ```
 
-在 Antigravity 中登录第二个账号后运行
+准备添加第二个账号时，**不要在 Antigravity 界面中点击 Sign out**（避免客户端向服务端吊销第一个账号的 refresh token），直接运行
 
 ```sh
-agy-switcher save "工作"
+agy-switcher add "工作"
 ```
+
+工具会自动保留/更新当前账号，关闭 Antigravity，仅清空本机登录凭据并重新启动 Antigravity 进入登录页，随后等待你在 Antigravity 中登录新账号并**自动保存**（省略名称时会自动命名；中途按 `Ctrl+C` 取消或关闭 App 后，可随时运行 `agy-switcher back` 切回原账号）。
 
 之后使用已保存的登录凭据切换
 
@@ -83,6 +85,7 @@ agy-switcher back
 | 命令 | 用途 |
 | --- | --- |
 | `save [名称]` | 保存当前账号。同一身份再次保存会更新凭据，省略名称会保留已有名称 |
+| `add [名称]` | 自动保存/更新当前账号，静默清空本机凭据并启动 Antigravity，等待登录新账号后自动保存 |
 | `list` | 列出账号、当前身份、保存时间、UUID、回退和中断状态，也是默认命令 |
 | `switch <名称或序号或UUID>` | 退出 Antigravity，恢复目标账号并启动 App |
 | `back` | 恢复上一次切换前的登录状态，再次执行可切回。也支持 `undo` |
