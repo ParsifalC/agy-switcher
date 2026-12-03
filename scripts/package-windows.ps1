@@ -71,10 +71,20 @@ try {
         $icuRelease = "release-$($Matches[1])-1"
         Invoke-WebRequest "https://raw.githubusercontent.com/unicode-org/icu/$icuRelease/LICENSE" -OutFile (Join-Path $licenses "ICU.txt")
     }
+    if (Test-Path (Join-Path $packageDirectory "_FoundationICU.dll")) {
+        $foundationICU = "https://raw.githubusercontent.com/swiftlang/swift-foundation-icu/$SwiftRelease"
+        Invoke-WebRequest "$foundationICU/LICENSE.md" -OutFile (Join-Path $licenses "FoundationICU.txt")
+        $header = (Invoke-WebRequest "$foundationICU/icuSources/include/_foundation_unicode/uvernum.h").Content
+        $major = [regex]::Match($header, '#define U_ICU_VERSION_MAJOR_NUM\s+(\d+)').Groups[1].Value
+        $minor = [regex]::Match($header, '#define U_ICU_VERSION_MINOR_NUM\s+(\d+)').Groups[1].Value
+        if (!$major -or !$minor) { throw "Cannot identify the bundled Foundation ICU license version." }
+        Invoke-WebRequest "https://raw.githubusercontent.com/unicode-org/icu/release-$major-$minor/LICENSE" -OutFile (Join-Path $licenses "ICU-Foundation.txt")
+    }
     @'
 The Swift runtime, Foundation and libdispatch are distributed under the Apache
 License 2.0 with the Swift Runtime Library Exception. See licenses/Swift.txt.
-The bundled ICU libraries use the notices in licenses/ICU.txt.
+Foundation includes the third-party notices in licenses/Foundation-NOTICE.txt.
+The bundled ICU library licenses and notices are included in licenses/.
 Microsoft Visual C++ runtime components are redistributable files supplied by
 Visual Studio. Their redistribution terms are available at
 https://visualstudio.microsoft.com/license-terms/

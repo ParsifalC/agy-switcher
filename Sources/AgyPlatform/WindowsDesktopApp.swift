@@ -59,7 +59,7 @@ public final class DesktopApp: AppLifecycle {
             }
             try await Task.sleep(nanoseconds: 200_000_000)
         }
-        throw SwitcherError.message("等待 Antigravity 退出超时，账号未被修改。请结束正在进行的任务并退出 App 后重试。")
+        throw SwitcherError.message("等待 Antigravity 退出超时，账号未被修改。请结束正在进行的任务，通过托盘菜单 Quit 退出 App 后重试。")
     }
 
     public func start() async throws {

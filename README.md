@@ -37,6 +37,8 @@ Windows 解压整个目录，保留 `agy-switcher.exe` 旁的运行库 DLL，在
 
 macOS 会从 `/Applications` 和 `~/Applications` 查找 Antigravity。Windows 会检查当前用户和系统的常见安装目录，自定义安装可设置 `AGY_DESKTOP_PATH` 为安装目录或 `Antigravity.exe` 路径。
 
+Windows 若在 Antigravity 中开启了 `Run in background`，请先通过托盘菜单的 `Quit` 退出，再执行切换。后台模式下关闭窗口会继续保留进程，工具等待退出 25 秒后会停止本次切换。
+
 ### 从源码构建
 
 需要 Swift 6 工具链。Windows CI 使用 Swift 6.2.3，并需要 Visual Studio 2022 C++ 构建工具和 Windows SDK。
