@@ -258,7 +258,8 @@ final class WindowsStorageTests: XCTestCase {
               let offset = MemoryLayout<ACCESS_ALLOWED_ACE>.offset(of: \.SidStart) else { throw nativeFailure() }
         let ace = rawACE.load(as: ACCESS_ALLOWED_ACE.self)
         XCTAssertEqual(ace.Header.AceType, BYTE(ACCESS_ALLOWED_ACE_TYPE), file: file, line: line)
-        XCTAssertEqual(ace.Mask, DWORD(FILE_ALL_ACCESS), file: file, line: line)
+        let fullFileAccess = DWORD(STANDARD_RIGHTS_REQUIRED) | DWORD(SYNCHRONIZE) | 0x1ff
+        XCTAssertEqual(ace.Mask, fullFileAccess, file: file, line: line)
         XCTAssertTrue(EqualSid(owner, rawACE.advanced(by: offset)), file: file, line: line)
     }
 
@@ -303,7 +304,7 @@ final class WindowsStorageTests: XCTestCase {
     }
 
     private func nativeFailure() -> NSError {
-        NSError(domain: NSWin32ErrorDomain, code: Int(GetLastError()))
+        NSError(domain: "Win32", code: Int(GetLastError()))
     }
 }
 #endif
