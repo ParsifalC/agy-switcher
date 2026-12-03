@@ -27,8 +27,9 @@ try {
     if ($LASTEXITCODE -ne 0 -or !$visualStudio) { throw "Visual Studio C++ tools are required for packaging." }
     $compiler = Get-ChildItem (Join-Path $visualStudio "VC/Tools/MSVC") -Directory | Sort-Object Name -Descending | Select-Object -First 1
     $dumpbin = Join-Path $compiler.FullName "bin/Hostx64/x64/dumpbin.exe"
-    $redist = Get-ChildItem (Join-Path $visualStudio "VC/Redist/MSVC") -Directory | Sort-Object Name -Descending | Select-Object -First 1
-    $runtimeDirectories = @(Get-ChildItem (Join-Path $redist.FullName "x64") -Directory -Filter 'Microsoft.VC*.CRT' | Select-Object -ExpandProperty FullName)
+    $runtimeDirectories = @(Get-ChildItem (Join-Path $visualStudio "VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT") -Directory |
+        Sort-Object FullName -Descending | Select-Object -ExpandProperty FullName)
+    if (!$runtimeDirectories) { throw "Cannot locate Visual C++ x64 redistributable libraries." }
     $searchDirectories = @($binDirectory) + $runtimeDirectories + @($env:Path -split ';')
     $searchDirectories = @($searchDirectories | Where-Object { $_ -and (Test-Path $_ -PathType Container) } | Select-Object -Unique)
 
