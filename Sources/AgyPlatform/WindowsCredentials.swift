@@ -429,7 +429,11 @@ private final class WindowsFileSecurity {
                                      &owner, nil, &dacl, nil, &descriptor)
         guard status == ERROR_SUCCESS, let descriptor else { throw windowsStorageFailure }
         defer { LocalFree(descriptor) }
-        guard let owner, EqualSid(owner, userSID), let dacl else { throw windowsStorageFailure }
+        // Elevated applications can create user-profile files owned by Administrators.
+        // The DACL must still limit access to this user and trusted system principals.
+        guard let owner, let dacl,
+              EqualSid(owner, userSID) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid) ||
+              IsWellKnownSid(owner, WinLocalSystemSid) else { throw windowsStorageFailure }
         for index in 0..<dacl.pointee.AceCount {
             var rawACE: LPVOID?
             guard GetAce(dacl, DWORD(index), &rawACE), let rawACE else { throw windowsStorageFailure }

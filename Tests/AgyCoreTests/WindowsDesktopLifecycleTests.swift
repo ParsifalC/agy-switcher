@@ -192,7 +192,7 @@ final class WindowsDesktopLifecycleTests: XCTestCase {
     func testWindowsPublicConstructorAndCandidatesAcceptExecutableOverride() throws {
         let fixture = try WindowsDesktopFixture()
         let app = DesktopApp(url: fixture.main)
-        XCTAssertEqual(app.url, fixture.root.resolvingSymlinksInPath())
+        XCTAssertTrue(WindowsDesktopPaths.equal(app.url.path, fixture.root.resolvingSymlinksInPath().path))
         XCTAssertEqual(try app.version(), "2.35.2")
         let candidates = DesktopApp.installationCandidates(environment: ["AGY_DESKTOP_PATH": fixture.main.path])
         XCTAssertEqual(candidates, [app.url])
