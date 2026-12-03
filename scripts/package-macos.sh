@@ -15,7 +15,7 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/$package" dist
 install -m 755 "$bin_dir/agy-switcher" "$stage/$package/agy-switcher"
-lipo -verify_arch "$arch" "$stage/$package/agy-switcher"
+lipo "$stage/$package/agy-switcher" -verify_arch "$arch"
 codesign --force --sign - "$stage/$package/agy-switcher"
 "$stage/$package/agy-switcher" --help
 cp README.md LICENSE THIRD-PARTY-NOTICES "$stage/$package/"

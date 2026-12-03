@@ -24,7 +24,7 @@ public struct SwitcherStatus: Sendable {
     }
 }
 
-/// All sensitive state is encoded into one atomic, local Keychain item.
+/// All sensitive state is encoded into one atomic, protected local vault.
 public struct SavedAccount: Codable, Equatable {
     public var id: UUID
     public var name: String

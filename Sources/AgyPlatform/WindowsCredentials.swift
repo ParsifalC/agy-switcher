@@ -67,9 +67,11 @@ public final class WindowsCredentialItem: CredentialStore {
 
     private func targetName() throws -> String {
         let target = service + ":" + account
+        // wincred.h defines the nonimportable username limit as (256 + 1 + 256).
+        let maximumUsernameLength = 2 * Int(CRED_MAX_STRING_LENGTH) + 1
         guard !service.isEmpty, !account.isEmpty, !target.utf16.contains(0),
               target.utf16.count <= Int(CRED_MAX_GENERIC_TARGET_NAME_LENGTH),
-              account.utf16.count <= Int(CRED_MAX_USERNAME_LENGTH) else { throw windowsStorageFailure }
+              account.utf16.count <= maximumUsernameLength else { throw windowsStorageFailure }
         return target
     }
 
@@ -336,7 +338,8 @@ final class WindowsPrivateDirectory {
 
     static func markForDeletion(_ handle: HANDLE) -> Bool {
         var info = FILE_DISPOSITION_INFO()
-        info.DeleteFile = 1
+        // WinSDK's Unicode DeleteFile macro also renames this structure member.
+        info.DeleteFileW = 1
         return SetFileInformationByHandle(handle, FileDispositionInfo, &info, DWORD(MemoryLayout<FILE_DISPOSITION_INFO>.size))
     }
 
