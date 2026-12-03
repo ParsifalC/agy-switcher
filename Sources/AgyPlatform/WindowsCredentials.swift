@@ -337,10 +337,10 @@ final class WindowsPrivateDirectory {
     }
 
     static func markForDeletion(_ handle: HANDLE) -> Bool {
-        var info = FILE_DISPOSITION_INFO()
-        // WinSDK's Unicode DeleteFile macro also renames this structure member.
-        info.DeleteFileW = 1
-        return SetFileInformationByHandle(handle, FileDispositionInfo, &info, DWORD(MemoryLayout<FILE_DISPOSITION_INFO>.size))
+        // FILE_DISPOSITION_INFO contains a single BOOLEAN. Its field name is
+        // macro-expanded differently across Windows SDKs imported by Swift.
+        var deleteFile: BOOLEAN = 1
+        return SetFileInformationByHandle(handle, FileDispositionInfo, &deleteFile, DWORD(MemoryLayout<BOOLEAN>.size))
     }
 
     private func childPath(_ name: String) throws -> String {
