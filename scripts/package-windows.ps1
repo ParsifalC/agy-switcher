@@ -20,7 +20,7 @@ New-Item -ItemType Directory -Path "dist" -Force | Out-Null
 try {
     $executable = Join-Path $packageDirectory "agy-switcher.exe"
     Copy-Item (Join-Path $binDirectory "agy-switcher.exe") $executable
-    Copy-Item README.md, LICENSE $packageDirectory
+    Copy-Item README.md, LICENSE, THIRD-PARTY-NOTICES $packageDirectory
 
     $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
     $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -64,6 +64,7 @@ try {
     $licenses = Join-Path $packageDirectory "licenses"
     New-Item -ItemType Directory -Path $licenses | Out-Null
     Invoke-WebRequest "https://raw.githubusercontent.com/swiftlang/swift/$SwiftRelease/LICENSE.txt" -OutFile (Join-Path $licenses "Swift.txt")
+    Invoke-WebRequest "https://raw.githubusercontent.com/swiftlang/swift-foundation/$SwiftRelease/NOTICE.txt" -OutFile (Join-Path $licenses "Foundation-NOTICE.txt")
     $icuLibrary = Get-ChildItem $packageDirectory -Filter 'icuuc*.dll' | Select-Object -First 1
     if ($icuLibrary -and $icuLibrary.BaseName -match '^icuuc(\d+)$') {
         $icuRelease = "release-$($Matches[1])-1"

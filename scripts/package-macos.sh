@@ -18,7 +18,7 @@ install -m 755 "$bin_dir/agy-switcher" "$stage/$package/agy-switcher"
 lipo -verify_arch "$arch" "$stage/$package/agy-switcher"
 codesign --force --sign - "$stage/$package/agy-switcher"
 "$stage/$package/agy-switcher" --help
-cp README.md LICENSE "$stage/$package/"
+cp README.md LICENSE THIRD-PARTY-NOTICES "$stage/$package/"
 tar -czf "dist/$package.tar.gz" -C "$stage" "$package"
 cd dist
 shasum -a 256 "$package.tar.gz" > "$package.tar.gz.sha256"

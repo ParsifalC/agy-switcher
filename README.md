@@ -140,7 +140,7 @@ CI 覆盖构建、模拟账号事务、平台存储测试和命令行启动。�
 
 ## 实现参考
 
-存储与进程处理参考了 OrbitSwitch 的 `832ae20c5f515d35890788d9267e24d4a1ce2608` 提交，逐存储恢复方案参考了 ismaelsoilet/antigravity-account-switcher 的 `f71a30bf3aa3a05a92d05f6eeb3aceae0f058209` 提交，并与本机 Desktop 2.37.0 的安装结构核对。Swift 实现和本项目的事务测试位于 `Sources` 与 `Tests`。
+存储与进程处理参考了 shengyy/orbitswitch 的 `832ae20c5f515d35890788d9267e24d4a1ce2608` 提交，逐存储恢复方案参考了 ismaelsoilet/antigravity-account-switcher 的 `f71a30bf3aa3a05a92d05f6eeb3aceae0f058209` 提交，并与本机 Desktop 2.37.0 的安装结构核对。Swift 实现和本项目的事务测试位于 `Sources` 与 `Tests`。上游 MIT 许可及版权声明见 `THIRD-PARTY-NOTICES`。
 
 ## 许可证
 
