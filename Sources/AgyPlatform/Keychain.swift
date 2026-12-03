@@ -1,7 +1,10 @@
 import Foundation
+#if os(macOS)
 import Security
+#endif
 import AgyCore
 
+#if os(macOS)
 /// Uses Security.framework directly: credentials never appear in argv, logs or files.
 public final class KeychainItem: CredentialStore {
     private let service: String
@@ -55,16 +58,22 @@ public final class KeychainItem: CredentialStore {
         }
     }
 }
+#endif
 
 public final class KeychainVault: VaultStore {
     private let item: CredentialStore
-    public init(item: CredentialStore = KeychainItem(service: "com.parsifalc.agy-switcher", account: "vault-v1")) {
+    public init(item: CredentialStore) {
         self.item = item
     }
+    #if os(macOS)
+    public convenience init() {
+        self.init(item: KeychainItem(service: "com.parsifalc.agy-switcher", account: "vault-v1"))
+    }
+    #endif
     public func load() throws -> Vault {
         guard let bytes = try item.read() else { return Vault() }
         guard let vault = try? JSONDecoder().decode(Vault.self, from: bytes) else {
-            throw SwitcherError.message("无法读取账号库。已保留原数据，请勿删除钥匙串中的恢复点。")
+            throw SwitcherError.message("无法读取账号库。已保留原数据，请勿删除本机账号库中的恢复点。")
         }
         return try vault.validated()
     }

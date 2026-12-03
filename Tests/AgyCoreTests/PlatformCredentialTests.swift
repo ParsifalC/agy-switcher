@@ -23,8 +23,10 @@ final class PlatformCredentialTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.deletingLastPathComponent().path))
         try file.write(Fixtures.alpha)
         XCTAssertEqual(try file.read(), Fixtures.alpha)
+        #if os(macOS)
         let permissions = try FileManager.default.attributesOfItem(atPath: file.url.path)[.posixPermissions] as? NSNumber
         XCTAssertEqual(permissions?.intValue, 0o600)
+        #endif
         try file.write(Fixtures.beta)
         XCTAssertEqual(try file.read(), Fixtures.beta)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: file.url.deletingLastPathComponent().path), [file.url.lastPathComponent])
@@ -157,6 +159,7 @@ final class PlatformCredentialTests: XCTestCase {
         XCTAssertTrue(app.running)
     }
 
+    #if os(macOS)
     func testSymlinkTargetsAndDirectoriesAreRejected() throws {
         let outside = directory.appendingPathComponent("unrelated")
         try Fixtures.beta.write(to: outside)
@@ -172,6 +175,8 @@ final class PlatformCredentialTests: XCTestCase {
         XCTAssertThrowsError(try linked.read())
         XCTAssertThrowsError(try linked.write(Fixtures.alpha))
     }
+
+    #endif
 
     func testOversizedFileIsRejectedBeforeReadingOrWriting() throws {
         let oversized = Data(repeating: 0x61, count: CredentialSnapshot.maximumItemSize + 1)

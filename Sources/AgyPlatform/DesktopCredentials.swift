@@ -1,5 +1,7 @@
 import Foundation
+#if os(macOS)
 import Darwin
+#endif
 import AgyCore
 
 /// The engine journals this entire value before either backing store is changed.
@@ -29,6 +31,7 @@ public final class DesktopCredentials: CredentialStore {
     }
 }
 
+#if os(macOS)
 /// Desktop reads raw JSON here when Keychain is unavailable or holds only metadata.
 public final class FallbackCredentialFile: CredentialStore {
     public let url: URL
@@ -132,3 +135,4 @@ public final class FallbackCredentialFile: CredentialStore {
         .message("无法安全读写 Antigravity 的登录回退文件。请检查 ~/.gemini 的权限和文件类型后重试。")
     }
 }
+#endif

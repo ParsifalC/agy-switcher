@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import Foundation
 import Darwin
@@ -155,3 +156,4 @@ enum DesktopProcessPaths {
     var completed = false
     var succeeded = false
 }
+#endif

@@ -162,6 +162,8 @@ final class AccountAndCredentialTests: XCTestCase {
         let first = Data(#"{"token":{"access_token":"old-access","refresh_token":"same-refresh"}}"#.utf8)
         let renewed = Data(#"{"id_token_email":"  ","token":{"access_token":"new-access","refresh_token":"same-refresh"},"unknown":true}"#.utf8)
         XCTAssertNil(try Credential(first).email)
+        XCTAssertEqual(try Credential(first).identity,
+                       "refresh:c0bd7211f5c058501d12594ec8767a893a16dc1feee0aaee7ec97c012569ac03")
         XCTAssertEqual(try Credential(first).identity, try Credential(renewed).identity)
         XCTAssertNotEqual(try Credential(first).identity, try Credential(Fixtures.beta).identity)
         let rig = TestRig(credential: first, vault: Vault())

@@ -1,5 +1,9 @@
 import Foundation
+#if os(Windows)
+import WinSDK
+#else
 import CryptoKit
+#endif
 
 /// Keep the original bytes, including Go keyring's prefix and unknown JSON fields.
 /// Access-token expiry is intentional: Desktop renews it with the saved refresh token.
@@ -28,7 +32,7 @@ public struct Credential {
         email = address.flatMap { $0.isEmpty ? nil : $0 }
         if let email { identity = "email:" + email.lowercased() }
         else {
-            identity = "refresh:" + SHA256.hash(data: Data(refresh.utf8)).map { String(format: "%02x", $0) }.joined()
+            identity = "refresh:" + (try Self.refreshDigest(refresh))
         }
         if snapshot.keychain != nil, let fallback = snapshot.fallback, fallback != active,
            let other = try? Credential(fallback), other.identity != identity {
@@ -37,6 +41,28 @@ public struct Credential {
     }
 
     private static let invalid = SwitcherError.message("未找到可恢复的 Desktop 登录凭据。请先在 Antigravity 中登录，再保存当前账号。")
+
+    private static func refreshDigest(_ refresh: String) throws -> String {
+        let data = Data(refresh.utf8)
+        #if os(Windows)
+        var algorithm: BCRYPT_ALG_HANDLE?
+        let opened = "SHA256".withCString(encodedAs: UTF16.self) {
+            BCryptOpenAlgorithmProvider(&algorithm, $0, nil, 0)
+        }
+        guard opened >= 0, let algorithm else { throw invalid }
+        defer { BCryptCloseAlgorithmProvider(algorithm, 0) }
+        var digest = [UInt8](repeating: 0, count: 32)
+        let status = data.withUnsafeBytes { bytes in
+            BCryptHash(algorithm, nil, 0,
+                       UnsafeMutablePointer(mutating: bytes.bindMemory(to: UInt8.self).baseAddress),
+                       ULONG(bytes.count), &digest, ULONG(digest.count))
+        }
+        guard status >= 0 else { throw invalid }
+        #else
+        let digest = SHA256.hash(data: data)
+        #endif
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
 }
 
 extension Vault {

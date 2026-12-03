@@ -3,6 +3,7 @@ import XCTest
 @testable import AgyPlatform
 
 final class PlatformSafetyTests: XCTestCase {
+    #if os(macOS)
     func testRelatedProcessPathsIncludeCLIAndOtherDesktopInstallations() {
         let app = URL(fileURLWithPath: "/Applications/Antigravity.app")
         for path in ["/Applications/Antigravity.app/Contents/MacOS/Antigravity",
@@ -16,6 +17,8 @@ final class PlatformSafetyTests: XCTestCase {
             XCTAssertFalse(DesktopProcessPaths.isRelated(path, installation: app), path)
         }
     }
+
+    #endif
 
     func testFileLockExcludesOtherInstancesAndCanBeReacquired() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("agy-lock-tests-" + UUID().uuidString)
@@ -34,6 +37,7 @@ final class PlatformSafetyTests: XCTestCase {
         first.release()
     }
 
+    #if os(macOS)
     func testFileLockRejectsSymbolicLinks() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("agy-lock-tests-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -48,4 +52,5 @@ final class PlatformSafetyTests: XCTestCase {
         XCTAssertThrowsError(try FileLock(directory: directory).acquire())
         XCTAssertEqual(try Data(contentsOf: target), Data("unrelated".utf8))
     }
+    #endif
 }

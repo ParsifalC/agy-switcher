@@ -24,7 +24,8 @@ enum CLIOutput {
     切换优先匹配完整名称，再匹配 UUID，最后匹配从 1 开始的列表序号。
     例如，存在名为“2”的账号时，switch 2 会选择该账号；其他账号可使用 UUID。
     名称含空格请加引号；以 - 开头请使用 --，例如：save -- "-工作"。
-    读取或保存账号时，系统可能请求钥匙串访问权限；help 不访问钥匙串。
+    macOS 读取或保存账号时，系统可能请求钥匙串访问权限。
+    Windows 使用凭据管理器及当前用户的 DPAPI 加密账号库。
     """
 
     static let recoveryHint = "存在中断的操作，请先运行 agy-switcher recover。"

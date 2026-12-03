@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import Darwin
 import AgyCore
@@ -43,3 +44,4 @@ public final class FileLock: OperationLock {
     }
     private var failure: SwitcherError { .message("另一个 agy-switcher 正在操作，或无法取得本地锁。请等待其他命令结束后重试。") }
 }
+#endif
