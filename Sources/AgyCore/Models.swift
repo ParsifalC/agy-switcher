@@ -1,0 +1,91 @@
+import Foundation
+
+public struct AccountSummary: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let savedAt: Date
+    public init(id: UUID, name: String, savedAt: Date) {
+        self.id = id; self.name = name; self.savedAt = savedAt
+    }
+}
+
+public struct SwitcherStatus: Sendable {
+    public let accounts: [AccountSummary]
+    public let currentAccountID: UUID?
+    public let currentLabel: String?
+    public let canUndo: Bool
+    public let pendingRecovery: Bool
+    public let appVersion: String
+    public init(accounts: [AccountSummary], currentAccountID: UUID?, currentLabel: String?,
+                canUndo: Bool, pendingRecovery: Bool, appVersion: String) {
+        self.accounts = accounts; self.currentAccountID = currentAccountID
+        self.currentLabel = currentLabel; self.canUndo = canUndo
+        self.pendingRecovery = pendingRecovery; self.appVersion = appVersion
+    }
+}
+
+/// All sensitive state is encoded into one atomic, local Keychain item.
+public struct SavedAccount: Codable, Equatable {
+    public var id: UUID
+    public var name: String
+    public var savedAt: Date
+    public var credential: Data
+    public init(id: UUID = UUID(), name: String, savedAt: Date = Date(), credential: Data) {
+        self.id = id; self.name = name; self.savedAt = savedAt; self.credential = credential
+    }
+}
+
+public struct RestorePoint: Codable, Equatable {
+    public var credential: Data?
+    public var accountID: UUID?
+    public init(credential: Data?, accountID: UUID?) {
+        self.credential = credential; self.accountID = accountID
+    }
+}
+
+public struct PendingTransaction: Codable, Equatable {
+    public var original: RestorePoint
+    public var wasRunning: Bool
+    public init(original: RestorePoint, wasRunning: Bool) {
+        self.original = original; self.wasRunning = wasRunning
+    }
+}
+
+public struct Vault: Codable, Equatable {
+    public var version = 1
+    public var accounts: [SavedAccount] = []
+    public var undo: RestorePoint?
+    public var pending: PendingTransaction?
+    public init() {}
+}
+
+public enum SwitcherError: LocalizedError, Equatable {
+    case message(String)
+    public var errorDescription: String? {
+        switch self { case .message(let text): return text }
+    }
+}
+
+public protocol CredentialStore {
+    func read() throws -> Data?
+    /// nil means the original state was signed out; delete only this exact item.
+    func write(_ value: Data?) throws
+}
+
+public protocol VaultStore {
+    func load() throws -> Vault
+    func save(_ vault: Vault) throws
+}
+
+public protocol AppLifecycle {
+    func version() throws -> String
+    func isRunning() async throws -> Bool
+    func stop() async throws
+    func start() async throws
+    func assertStopped() async throws
+}
+
+public protocol OperationLock {
+    func acquire() throws
+    func release()
+}

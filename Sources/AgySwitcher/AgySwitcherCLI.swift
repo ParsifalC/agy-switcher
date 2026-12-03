@@ -1,0 +1,79 @@
+import Foundation
+import AgyCore
+import AgyPlatform
+
+@main
+struct AgySwitcherCLI {
+    static func main() async {
+        do {
+            // Help and every syntactic validation finish before the live environment is created.
+            let command = try CLICommand.parse(Array(CommandLine.arguments.dropFirst()))
+            if command == .help {
+                print(CLIOutput.help)
+                return
+            }
+            let engine = try LiveEnvironment.makeEngine()
+            let output = try await CLIExecutor(engine: engine).run(command)
+            print(output)
+        } catch {
+            CLIOutput.writeError(error.localizedDescription)
+            exit(EXIT_FAILURE)
+        }
+    }
+}
+
+struct CLIExecutor {
+    let engine: SwitcherEngine
+
+    func run(_ command: CLICommand) async throws -> String {
+        switch command {
+        case .help:
+            return CLIOutput.help
+        case .list:
+            return CLIOutput.accountList(try await engine.status())
+        case .save(let name):
+            return try await perform("已保存当前账号。") {
+                try await engine.saveCurrent(name: name)
+            }
+        case .switchAccount(let target):
+            return try await perform("账号切换完成。") {
+                let status = try await engine.status()
+                let account = try AccountSelector.resolve(target, in: status.accounts)
+                try await engine.switchAccount(id: account.id)
+            }
+        case .back:
+            return try await perform("已回退到上一次切换前的状态。") {
+                try await engine.undo()
+            }
+        case .recover:
+            return try await perform("恢复检查完成。") {
+                try await engine.recover()
+            }
+        }
+    }
+
+    private func perform(_ receipt: String, action: () async throws -> Void) async throws -> String {
+        do {
+            try await action()
+        } catch {
+            let reason = error.localizedDescription
+            // A failed operation can leave a recoverable journal. Preserve the original error.
+            if let status = try? await engine.status(), status.pendingRecovery {
+                throw CLIError("\(reason)\n\(CLIOutput.recoveryHint)")
+            }
+            throw CLIError(reason)
+        }
+
+        let status: SwitcherStatus
+        do {
+            status = try await engine.status()
+        } catch {
+            // The operation succeeded; a status failure must not imply that it should be repeated.
+            throw CLIError("\(receipt)但无法读取最新状态：\(error.localizedDescription)\n请运行 agy-switcher list 检查状态。")
+        }
+        guard !status.pendingRecovery else {
+            throw CLIError("\(receipt)\n\(CLIOutput.recoveryHint)")
+        }
+        return "\(receipt)当前账号：\(CLIOutput.currentAccount(status))"
+    }
+}
