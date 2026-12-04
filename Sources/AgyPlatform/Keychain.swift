@@ -24,7 +24,7 @@ public final class KeychainItem: CredentialStore {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
-        try check(status)
+        try Self.check(status)
         guard let data = result as? Data else { throw SwitcherError.message("钥匙串返回了无法识别的登录数据。") }
         return data
     }
@@ -32,10 +32,11 @@ public final class KeychainItem: CredentialStore {
     public func write(_ value: Data?) throws {
         guard let value else {
             let status = SecItemDelete(query as CFDictionary)
-            if status != errSecItemNotFound { try check(status) }
+            if status != errSecItemNotFound { try Self.check(status) }
             return
         }
-        // Updating preserves the existing Antigravity item's ACL and metadata.
+        // Data updates reset the partition ACL to this process's signing identity.
+        // Shared Antigravity credentials use SystemKeychainItem instead.
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: value] as CFDictionary)
         if status == errSecItemNotFound {
             var attributes = query
@@ -43,16 +44,16 @@ public final class KeychainItem: CredentialStore {
             attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             let added = SecItemAdd(attributes as CFDictionary, nil)
             if added == errSecDuplicateItem {
-                try check(SecItemUpdate(query as CFDictionary, [kSecValueData as String: value] as CFDictionary))
-            } else { try check(added) }
-        } else { try check(status) }
+                try Self.check(SecItemUpdate(query as CFDictionary, [kSecValueData as String: value] as CFDictionary))
+            } else { try Self.check(added) }
+        } else { try Self.check(status) }
     }
 
-    private func check(_ status: OSStatus) throws {
+    static func check(_ status: OSStatus) throws {
         guard status != errSecSuccess else { return }
         switch status {
         case errSecUserCanceled, errSecAuthFailed, errSecInteractionNotAllowed:
-            throw SwitcherError.message("无法访问系统钥匙串。请解锁钥匙串，并允许 Agy Switcher 访问对应条目。（\(status)）")
+            throw SwitcherError.message("无法访问系统钥匙串。请解锁钥匙串，并允许 agy-switcher 或系统工具 security 访问对应条目。（\(status)）")
         default:
             throw SwitcherError.message("钥匙串操作失败（\(status)），原始数据与恢复点会予以保留。")
         }
