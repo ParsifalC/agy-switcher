@@ -7,13 +7,15 @@ enum CLIOutput {
 
     用法：agy-switcher <命令>
 
-      save [名称]               保存当前已登录账号；省略名称时自动命名
-      add [名称]                保存当前账号，静默清空本机凭据并启动 Antigravity，等待登录新账号后自动保存
-      list                      列出账号及当前状态（默认命令）
-      switch <名称|序号|UUID>    切换到已保存的账号
-      back                      回退到上一次切换前的状态（别名：undo）
-      recover                   恢复中断的操作
-      help                      显示帮助（也支持 --help、-h）
+      save [名称]                       保存当前已登录账号；省略名称时自动命名
+      add [名称]                        保存当前账号，静默清空本机凭据并启动 Antigravity，等待登录新账号后自动保存
+      list                              列出账号及当前状态（默认命令）
+      switch <名称|序号|UUID>           切换到已保存的账号
+      rename <名称|序号|UUID> <新名称>  重命名已保存的账号
+      remove <名称|序号|UUID>           从账号库移除已保存的账号（不影响当前登录；别名：rm）
+      back                              回退到上一次切换前的状态（别名：undo）
+      recover                           恢复中断的操作
+      help                              显示帮助（也支持 --help、-h）
 
     添加第二个账号：直接运行 agy-switcher add [名称]（不触发客户端登出，避免原账号凭据失效），
     在打开的 Antigravity 中完成登录后会自动保存。
@@ -21,8 +23,10 @@ enum CLIOutput {
       agy-switcher save "个人"
       agy-switcher add "工作"
       agy-switcher switch "个人"
+      agy-switcher rename "个人" "主号"
+      agy-switcher remove "工作"
 
-    切换优先匹配完整名称，再匹配 UUID，最后匹配从 1 开始的列表序号。
+    切换、重命名和移除均优先匹配完整名称，再匹配 UUID，最后匹配从 1 开始的列表序号。
     例如，存在名为“2”的账号时，switch 2 会选择该账号；其他账号可使用 UUID。
     名称含空格请加引号；以 - 开头请使用 --，例如：save -- "-工作"。
     macOS 读取或保存账号时，系统可能请求钥匙串访问权限。
@@ -86,6 +90,23 @@ enum CLIOutput {
             return "检测到登录的是已有账号「\(name)」，已刷新其凭据。"
         }
         return "已添加并保存新账号「\(name)」。"
+    }
+
+    static func renameCompletedReceipt(_ result: RenameAccountResult) -> String {
+        let oldName = plainText(result.oldName)
+        let newName = plainText(result.newName)
+        if oldName == newName {
+            return "账号「\(newName)」名称未变化。"
+        }
+        return "已将账号「\(oldName)」重命名为「\(newName)」。"
+    }
+
+    static func removeCompletedReceipt(_ result: RemoveAccountResult) -> String {
+        let name = plainText(result.removedName)
+        if result.clearedUndo {
+            return "已移除账号「\(name)」，并清除指向该账号的回退记录。"
+        }
+        return "已移除账号「\(name)」。"
     }
 
     static func currentAccount(_ status: SwitcherStatus) -> String {

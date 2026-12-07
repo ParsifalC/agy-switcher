@@ -74,6 +74,8 @@ agy-switcher back              # Switch back to the previous account
 | `agy-switcher save [name]` | Save or refresh the currently signed-in account |
 | `agy-switcher add [name]` | Non-revoking flow to sign in and auto-save another account |
 | `agy-switcher switch <name\|index\|uuid>` | Stop Antigravity, restore target credentials, and relaunch |
+| `agy-switcher rename <name\|index\|uuid> <new-name>` | Rename a saved account |
+| `agy-switcher remove <name\|index\|uuid>` | Remove a saved account from the vault without signing out (alias: `rm`) |
 | `agy-switcher back` | Restore the previous account before the last switch (alias: `undo`) |
 | `agy-switcher recover` | Recover from an interrupted switch transaction |
 

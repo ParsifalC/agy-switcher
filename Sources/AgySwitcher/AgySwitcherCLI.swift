@@ -52,6 +52,20 @@ struct CLIExecutor {
                 let account = try AccountSelector.resolve(target, in: status.accounts)
                 try await engine.switchAccount(id: account.id)
             }
+        case .rename(let target, let newName):
+            return try await perform {
+                let status = try await engine.status()
+                let account = try AccountSelector.resolve(target, in: status.accounts)
+                let result = try await engine.renameAccount(id: account.id, to: newName)
+                return CLIOutput.renameCompletedReceipt(result)
+            }
+        case .remove(let target):
+            return try await perform {
+                let status = try await engine.status()
+                let account = try AccountSelector.resolve(target, in: status.accounts)
+                let result = try await engine.removeAccount(id: account.id)
+                return CLIOutput.removeCompletedReceipt(result)
+            }
         case .back:
             return try await perform("已回退到上一次切换前的状态。") {
                 try await engine.undo()

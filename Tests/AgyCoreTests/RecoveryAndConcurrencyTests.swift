@@ -272,6 +272,8 @@ final class RecoveryAndConcurrencyTests: XCTestCase {
         await expectFailure(containing: "上次切换中断") { try await rig.engine.switchAccount(id: Fixtures.betaID) }
         await expectFailure(containing: "上次切换中断") { try await rig.engine.undo() }
         await expectFailure(containing: "上次切换中断") { try await rig.engine.saveCurrent(name: "should not write") }
+        await expectFailure(containing: "上次切换中断") { _ = try await rig.engine.renameAccount(id: Fixtures.betaID, to: "blocked") }
+        await expectFailure(containing: "上次切换中断") { _ = try await rig.engine.removeAccount(id: Fixtures.betaID) }
         let status = try await rig.engine.status()
         XCTAssertEqual(status.accounts, initial.accounts.map {
             AccountSummary(id: $0.id, name: $0.name, savedAt: $0.savedAt)
@@ -370,6 +372,8 @@ final class RecoveryAndConcurrencyTests: XCTestCase {
         await expectFailure(containing: "已有操作进行中") { _ = try await rig.engine.status() }
         await expectFailure(containing: "已有操作进行中") { try await rig.engine.saveCurrent(name: "blocked") }
         await expectFailure(containing: "已有操作进行中") { try await rig.engine.switchAccount(id: Fixtures.alphaID) }
+        await expectFailure(containing: "已有操作进行中") { _ = try await rig.engine.renameAccount(id: Fixtures.alphaID, to: "blocked") }
+        await expectFailure(containing: "已有操作进行中") { _ = try await rig.engine.removeAccount(id: Fixtures.alphaID) }
         await expectFailure(containing: "已有操作进行中") { try await rig.engine.undo() }
         await expectFailure(containing: "已有操作进行中") { try await rig.engine.recover() }
         let otherEngine = rig.anotherEngine()

@@ -93,6 +93,49 @@ public actor SwitcherEngine {
         try await restore(target, vault: vault)
     }
 
+    @discardableResult
+    public func renameAccount(id: UUID, to newName: String) async throws -> RenameAccountResult {
+        try begin()
+        defer { end() }
+        var vault = try readyVault()
+        let trimmed = try validateRequiredName(newName)
+        guard let index = vault.accounts.firstIndex(where: { $0.id == id }) else {
+            throw SwitcherError.message("找不到所选账号，请运行 agy-switcher list 查看账号。")
+        }
+        guard !vault.accounts.contains(where: { $0.id != id && $0.name == trimmed }) else {
+            throw SwitcherError.message("这个名称已用于另一个账号，请换一个名称。")
+        }
+        let oldName = vault.accounts[index].name
+        if oldName == trimmed {
+            return RenameAccountResult(accountID: id, oldName: oldName, newName: trimmed)
+        }
+        vault.accounts[index].name = trimmed
+        try storage.save(vault)
+        return RenameAccountResult(accountID: id, oldName: oldName, newName: trimmed)
+    }
+
+    @discardableResult
+    public func removeAccount(id: UUID) async throws -> RemoveAccountResult {
+        try begin()
+        defer { end() }
+        var vault = try readyVault()
+        guard let index = vault.accounts.firstIndex(where: { $0.id == id }) else {
+            throw SwitcherError.message("找不到所选账号，请运行 agy-switcher list 查看账号。")
+        }
+        let removed = vault.accounts.remove(at: index)
+        let removedIdentity = try Credential(removed.credential).identity
+        var clearedUndo = false
+        if let undo = vault.undo {
+            let undoIdentity = try Credential.inspect(undo.credential)?.identity
+            if undo.accountID == id || undoIdentity == removedIdentity {
+                vault.undo = nil
+                clearedUndo = true
+            }
+        }
+        try storage.save(vault)
+        return RemoveAccountResult(accountID: removed.id, removedName: removed.name, clearedUndo: clearedUndo)
+    }
+
     /// Saves or refreshes the current account, clears ONLY local credentials (no server-side revoke),
     /// and starts Antigravity at the sign-in screen so a new account can be signed in safely.
     public func prepareAddAccount() async throws -> AddPreparationResult {
@@ -306,10 +349,19 @@ public actor SwitcherEngine {
     private func validateRequestedName(_ raw: String) throws -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count <= 80,
+              !raw.contains(where: { $0.isNewline }),
               !trimmed.contains(where: { $0.isNewline }),
               trimmed.rangeOfCharacter(from: .controlCharacters) == nil,
               raw.rangeOfCharacter(from: .controlCharacters) == nil else {
             throw SwitcherError.message("账号名称请控制在 80 个字符以内，且不要包含换行、制表符等控制字符。")
+        }
+        return trimmed
+    }
+
+    private func validateRequiredName(_ raw: String) throws -> String {
+        let trimmed = try validateRequestedName(raw)
+        guard !trimmed.isEmpty else {
+            throw SwitcherError.message("账号名称不能为空，请输入 1 至 80 个字符。")
         }
         return trimmed
     }

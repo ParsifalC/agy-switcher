@@ -74,6 +74,8 @@ agy-switcher back            # 一键切回上一个账号
 | `agy-switcher save [名称]` | 保存或更新当前已登录账号（省略名称会自动沿用或生成） |
 | `agy-switcher add [名称]` | 无损添加新账号并在登录完成后自动保存（支持 `Ctrl+C` 取消） |
 | `agy-switcher switch <名称\|序号\|UUID>` | 退出 Antigravity、切换到目标账号并重新启动 |
+| `agy-switcher rename <名称\|序号\|UUID> <新名称>` | 重命名已保存的账号 |
+| `agy-switcher remove <名称\|序号\|UUID>` | 从账号库移除已保存的账号（不影响当前登录；别名 `rm`） |
 | `agy-switcher back` | 切回上一次切换前的账号（别名 `undo`） |
 | `agy-switcher recover` | 恢复意外中断的切换事务 |
 
@@ -84,7 +86,7 @@ agy-switcher back            # 一键切回上一个账号
 <details>
 <summary>使用细节与平台注意事项（Windows 后台模式 / 自定义路径 / 特殊名称）</summary>
 
-- **名称匹配优先级**：`switch` 依次匹配完整名称 → UUID → 从 1 开始的列表序号；名称含空格请加引号，以 `-` 开头请使用 `--`（如 `agy-switcher save -- "-工作"`）。
+- **名称匹配优先级**：`switch`、`rename`、`remove` 依次匹配完整名称 → UUID → 从 1 开始的列表序号；名称含空格请加引号，以 `-` 开头请使用 `--`（如 `agy-switcher save -- "-工作"`）。
 - **自定义安装路径（Windows）**：如 Antigravity 安装在非默认位置，可设置环境变量 `AGY_DESKTOP_PATH` 指向安装目录或 `Antigravity.exe`。
 - **Windows 后台运行**：若在 Antigravity 中开启了 `Run in background`，请先通过系统托盘菜单的 `Quit` 退出，再执行切换。
 - **macOS 签名说明**：Release 产物使用 ad-hoc 签名，未经过 Apple 公证；共享的 `gemini` / `antigravity` 凭据通过系统 `/usr/bin/security` 读写，避免与 Antigravity 争夺钥匙串权限导致重复弹窗。

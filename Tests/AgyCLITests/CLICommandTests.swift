@@ -12,6 +12,12 @@ final class CLICommandTests: XCTestCase {
         XCTAssertEqual(try CLICommand.parse(["add", "工作"]), .add(name: "工作"))
         XCTAssertEqual(try CLICommand.parse(["add", "-h"]), .help)
         XCTAssertEqual(try CLICommand.parse(["save"]), .save(name: ""))
+        XCTAssertEqual(try CLICommand.parse(["rename", "个人", "主号"]), .rename(target: "个人", newName: "主号"))
+        XCTAssertEqual(try CLICommand.parse(["rename", "-h"]), .help)
+        XCTAssertEqual(try CLICommand.parse(["remove", "工作"]), .remove(target: "工作"))
+        XCTAssertEqual(try CLICommand.parse(["rm", "1"]), .remove(target: "1"))
+        XCTAssertEqual(try CLICommand.parse(["remove", "--help"]), .help)
+        XCTAssertEqual(try CLICommand.parse(["rm", "-h"]), .help)
         XCTAssertEqual(try CLICommand.parse(["undo"]), .back)
         XCTAssertEqual(try CLICommand.parse(["recover"]), .recover)
     }
@@ -21,7 +27,13 @@ final class CLICommandTests: XCTestCase {
                           ["add", "one", "two"], ["add", ""], ["add", "-option"],
                           ["save", "one", "two"], ["save", ""],
                           ["save", "name\nnext"], ["switch", "name\t"],
-                          ["save", "-option"], ["save", String(repeating: "a", count: 81)]] {
+                          ["save", "-option"], ["save", String(repeating: "a", count: 81)],
+                          ["rename"], ["rename", "only-target"], ["rename", "a", "b", "c"],
+                          ["rename", "", "new"], ["rename", "old", ""], ["rename", "old", "   "],
+                          ["rename", "-old", "new"], ["rename", "old", "-new"],
+                          ["rename", "old", "bad\nname"], ["rename", "old", String(repeating: "a", count: 81)],
+                          ["remove"], ["remove", "one", "two"], ["remove", ""], ["remove", "-f"],
+                          ["rm"], ["rm", "one", "two"], ["rm", "bad\tname"]] {
             XCTAssertThrowsError(try CLICommand.parse(arguments), "Unexpected valid arguments: \(arguments)")
         }
     }
@@ -30,6 +42,11 @@ final class CLICommandTests: XCTestCase {
         XCTAssertEqual(try CLICommand.parse(["add", "--", "-工作"]), .add(name: "-工作"))
         XCTAssertEqual(try CLICommand.parse(["save", "--", "-工作"]), .save(name: "-工作"))
         XCTAssertEqual(try CLICommand.parse(["switch", "--", "--help"]), .switchAccount(target: "--help"))
+        XCTAssertEqual(try CLICommand.parse(["rename", "--", "-旧名", "-新名"]), .rename(target: "-旧名", newName: "-新名"))
+        XCTAssertEqual(try CLICommand.parse(["rename", "旧名", "--", "-新名"]), .rename(target: "旧名", newName: "-新名"))
+        XCTAssertEqual(try CLICommand.parse(["rename", "--", "--help", "-h"]), .rename(target: "--help", newName: "-h"))
+        XCTAssertEqual(try CLICommand.parse(["remove", "--", "-工作"]), .remove(target: "-工作"))
+        XCTAssertEqual(try CLICommand.parse(["rm", "--", "--help"]), .remove(target: "--help"))
     }
 
     func testExactNameTakesPrecedenceOverIndexAndUUID() throws {
@@ -103,4 +120,97 @@ final class CLICommandTests: XCTestCase {
         XCTAssertTrue(refreshed.contains("已有账号「个人」"))
         XCTAssertTrue(refreshed.contains("未更名为「工作」"))
     }
+
+    func testRenameAndRemoveMessagesSanitizeAccountNamesAndCoverAllStates() {
+        let renamed = CLIOutput.renameCompletedReceipt(RenameAccountResult(
+            accountID: UUID(),
+            oldName: "Old\u{1b}[31m\nName",
+            newName: "New\u{1b}[32mName"
+        ))
+        XCTAssertTrue(renamed.contains("重命名为"))
+        XCTAssertFalse(renamed.contains("\u{1b}"))
+        XCTAssertFalse(renamed.contains("\nName"))
+
+        let unchanged = CLIOutput.renameCompletedReceipt(RenameAccountResult(
+            accountID: UUID(),
+            oldName: "个人",
+            newName: "个人"
+        ))
+        XCTAssertEqual(unchanged, "账号「个人」名称未变化。")
+
+        let removed = CLIOutput.removeCompletedReceipt(RemoveAccountResult(
+            accountID: UUID(),
+            removedName: "Work\u{1b}[31m\nBad",
+            clearedUndo: false
+        ))
+        XCTAssertTrue(removed.contains("已移除账号"))
+        XCTAssertFalse(removed.contains("回退记录"))
+        XCTAssertFalse(removed.contains("\u{1b}"))
+        XCTAssertFalse(removed.contains("\nBad"))
+
+        let removedWithUndo = CLIOutput.removeCompletedReceipt(RemoveAccountResult(
+            accountID: UUID(),
+            removedName: "工作",
+            clearedUndo: true
+        ))
+        XCTAssertEqual(removedWithUndo, "已移除账号「工作」，并清除指向该账号的回退记录。")
+    }
+
+    func testExecutorRunsRenameAndRemoveCommands() async throws {
+        let alpha = Data(#"{"id_token_email":"alpha@example.test","token":{"access_token":"a","refresh_token":"ra"}}"#.utf8)
+        let beta = Data(#"{"id_token_email":"beta@example.test","token":{"access_token":"b","refresh_token":"rb"}}"#.utf8)
+        let alphaID = UUID()
+        let betaID = UUID()
+
+        var vault = Vault()
+        vault.accounts = [
+            SavedAccount(id: alphaID, name: "个人", savedAt: Date(timeIntervalSince1970: 1), credential: alpha),
+            SavedAccount(id: betaID, name: "工作", savedAt: Date(timeIntervalSince1970: 2), credential: beta)
+        ]
+        vault.undo = RestorePoint(credential: beta, accountID: betaID)
+
+        let engine = SwitcherEngine(
+            credentials: InMemoryCredentialStore(value: alpha),
+            storage: InMemoryVaultStore(vault: vault),
+            app: InMemoryAppLifecycle(),
+            lock: NoopOperationLock()
+        )
+        let executor = CLIExecutor(engine: engine)
+
+        let renameOutput = try await executor.run(.rename(target: "1", newName: "主号"))
+        XCTAssertEqual(renameOutput, "已将账号「个人」重命名为「主号」。当前账号：主号")
+
+        let removeOutput = try await executor.run(.remove(target: "工作"))
+        XCTAssertEqual(removeOutput, "已移除账号「工作」，并清除指向该账号的回退记录。当前账号：主号")
+
+        let removeCurrentOutput = try await executor.run(.remove(target: alphaID.uuidString))
+        XCTAssertEqual(removeCurrentOutput, "已移除账号「主号」。当前账号：alpha@example.test（未保存）")
+    }
+}
+
+private final class InMemoryCredentialStore: CredentialStore {
+    var value: Data?
+    init(value: Data?) { self.value = value }
+    func read() throws -> Data? { value }
+    func write(_ value: Data?) throws { self.value = value }
+}
+
+private final class InMemoryVaultStore: VaultStore {
+    var vault: Vault
+    init(vault: Vault) { self.vault = vault }
+    func load() throws -> Vault { vault }
+    func save(_ vault: Vault) throws { self.vault = vault }
+}
+
+private final class InMemoryAppLifecycle: AppLifecycle {
+    func version() throws -> String { "test" }
+    func isRunning() async throws -> Bool { true }
+    func stop() async throws {}
+    func start() async throws {}
+    func assertStopped() async throws {}
+}
+
+private final class NoopOperationLock: OperationLock {
+    func acquire() throws {}
+    func release() {}
 }

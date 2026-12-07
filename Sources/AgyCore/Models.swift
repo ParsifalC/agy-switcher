@@ -49,6 +49,28 @@ public struct AddAccountResult: Equatable, Sendable {
     }
 }
 
+public struct RenameAccountResult: Equatable, Sendable {
+    public let accountID: UUID
+    public let oldName: String
+    public let newName: String
+    public init(accountID: UUID, oldName: String, newName: String) {
+        self.accountID = accountID
+        self.oldName = oldName
+        self.newName = newName
+    }
+}
+
+public struct RemoveAccountResult: Equatable, Sendable {
+    public let accountID: UUID
+    public let removedName: String
+    public let clearedUndo: Bool
+    public init(accountID: UUID, removedName: String, clearedUndo: Bool) {
+        self.accountID = accountID
+        self.removedName = removedName
+        self.clearedUndo = clearedUndo
+    }
+}
+
 /// All sensitive state is encoded into one atomic, protected local vault.
 public struct SavedAccount: Codable, Equatable {
     public var id: UUID

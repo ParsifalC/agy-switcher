@@ -204,4 +204,160 @@ final class AccountAndCredentialTests: XCTestCase {
             assertLockReleased(rig)
         }
     }
+
+    func testRenameAccountUpdatesDisplayNameWithoutMutatingCredentialsOrApp() async throws {
+        let initial = Fixtures.twoAccounts(undo: Fixtures.previousUndo)
+        let rig = TestRig(credential: Fixtures.alpha, vault: initial)
+
+        let renamed = try await rig.engine.renameAccount(id: Fixtures.betaID, to: "  Work  ")
+        XCTAssertEqual(renamed, RenameAccountResult(accountID: Fixtures.betaID, oldName: "Beta", newName: "Work"))
+        XCTAssertEqual(rig.vault.value.accounts.count, 2)
+        XCTAssertEqual(rig.vault.value.accounts[0], initial.accounts[0])
+        XCTAssertEqual(rig.vault.value.accounts[1].id, Fixtures.betaID)
+        XCTAssertEqual(rig.vault.value.accounts[1].name, "Work")
+        XCTAssertEqual(rig.vault.value.accounts[1].savedAt, initial.accounts[1].savedAt)
+        XCTAssertEqual(rig.vault.value.accounts[1].credential, initial.accounts[1].credential)
+        XCTAssertEqual(rig.vault.value.undo, Fixtures.previousUndo)
+        XCTAssertNil(rig.vault.value.pending)
+        XCTAssertEqual(rig.vault.saved.count, 1)
+        XCTAssertTrue(rig.credentials.writes.isEmpty)
+        XCTAssertEqual(rig.app.stops, 0)
+        XCTAssertEqual(rig.app.starts, 0)
+        assertLockReleased(rig)
+
+        // Renaming to the same name is a no-op and does not rewrite the vault.
+        let unchanged = try await rig.engine.renameAccount(id: Fixtures.betaID, to: "Work")
+        XCTAssertEqual(unchanged, RenameAccountResult(accountID: Fixtures.betaID, oldName: "Work", newName: "Work"))
+        XCTAssertEqual(rig.vault.saved.count, 1)
+        assertLockReleased(rig)
+    }
+
+    func testRenameAccountRejectsInvalidDuplicateAndMissingTargets() async throws {
+        let initial = Fixtures.twoAccounts(undo: Fixtures.previousUndo)
+
+        // Duplicate name belonging to another account.
+        do {
+            let rig = TestRig(vault: initial)
+            await expectFailure(containing: "这个名称已用于另一个账号") {
+                _ = try await rig.engine.renameAccount(id: Fixtures.betaID, to: "Alpha")
+            }
+            XCTAssertEqual(rig.vault.value, initial)
+            XCTAssertTrue(rig.vault.attempts.isEmpty)
+            assertLockReleased(rig)
+        }
+
+        // Unknown account ID.
+        do {
+            let rig = TestRig(vault: initial)
+            await expectFailure(containing: "找不到所选账号") {
+                _ = try await rig.engine.renameAccount(id: UUID(), to: "Work")
+            }
+            XCTAssertEqual(rig.vault.value, initial)
+            XCTAssertTrue(rig.vault.attempts.isEmpty)
+            assertLockReleased(rig)
+        }
+
+        // Empty, whitespace, overlong, newline, and control characters.
+        let invalidNames = [
+            "", "   ", String(repeating: "a", count: 81),
+            "Bad\nName", "Bad\tName", "\u{202E}Bad", "Bad\u{2028}", "\u{200B}Bad"
+        ]
+        for invalidName in invalidNames {
+            let rig = TestRig(vault: initial)
+            await expectFailure {
+                _ = try await rig.engine.renameAccount(id: Fixtures.betaID, to: invalidName)
+            }
+            XCTAssertEqual(rig.vault.value, initial, "invalid name: \(invalidName.debugDescription)")
+            XCTAssertTrue(rig.vault.attempts.isEmpty)
+            assertLockReleased(rig)
+        }
+    }
+
+    func testRemoveAccountDeletesEntryWithoutTouchingLiveStateAndPreservesUnrelatedUndo() async throws {
+        let unrelatedUndo = RestorePoint(credential: Fixtures.alpha, accountID: Fixtures.alphaID)
+        let initial = Fixtures.twoAccounts(undo: unrelatedUndo)
+        let rig = TestRig(credential: Fixtures.alpha, vault: initial)
+
+        let removed = try await rig.engine.removeAccount(id: Fixtures.betaID)
+        XCTAssertEqual(removed, RemoveAccountResult(accountID: Fixtures.betaID, removedName: "Beta", clearedUndo: false))
+        XCTAssertEqual(rig.vault.value.accounts, [initial.accounts[0]])
+        XCTAssertEqual(rig.vault.value.undo, unrelatedUndo)
+        XCTAssertNil(rig.vault.value.pending)
+        XCTAssertEqual(rig.vault.saved.count, 1)
+        XCTAssertEqual(rig.credentials.value, Fixtures.alpha)
+        XCTAssertTrue(rig.credentials.writes.isEmpty)
+        XCTAssertEqual(rig.app.stops, 0)
+        XCTAssertEqual(rig.app.starts, 0)
+        assertLockReleased(rig)
+    }
+
+    func testRemoveAccountClearsUndoMatchingAccountIDOrCredentialIdentity() async throws {
+        // Matches by accountID.
+        do {
+            let initial = Fixtures.twoAccounts(undo: Fixtures.previousUndo)
+            let rig = TestRig(credential: Fixtures.alpha, vault: initial)
+            let removed = try await rig.engine.removeAccount(id: Fixtures.betaID)
+            XCTAssertEqual(removed, RemoveAccountResult(accountID: Fixtures.betaID, removedName: "Beta", clearedUndo: true))
+            XCTAssertNil(rig.vault.value.undo)
+            XCTAssertEqual(rig.vault.value.accounts, [initial.accounts[0]])
+            assertLockReleased(rig)
+        }
+
+        // Matches by credential identity even when accountID is nil.
+        do {
+            let undoWithoutID = RestorePoint(credential: Fixtures.betaRenewed, accountID: nil)
+            let initial = Fixtures.twoAccounts(undo: undoWithoutID)
+            let rig = TestRig(credential: Fixtures.alpha, vault: initial)
+            let removed = try await rig.engine.removeAccount(id: Fixtures.betaID)
+            XCTAssertEqual(removed, RemoveAccountResult(accountID: Fixtures.betaID, removedName: "Beta", clearedUndo: true))
+            XCTAssertNil(rig.vault.value.undo)
+            assertLockReleased(rig)
+        }
+
+        // Signed-out restore point is unrelated and preserved.
+        do {
+            let signedOutUndo = RestorePoint(credential: nil, accountID: nil)
+            let initial = Fixtures.twoAccounts(undo: signedOutUndo)
+            let rig = TestRig(credential: Fixtures.alpha, vault: initial)
+            let removed = try await rig.engine.removeAccount(id: Fixtures.betaID)
+            XCTAssertEqual(removed, RemoveAccountResult(accountID: Fixtures.betaID, removedName: "Beta", clearedUndo: false))
+            XCTAssertEqual(rig.vault.value.undo, signedOutUndo)
+            assertLockReleased(rig)
+        }
+    }
+
+    func testRemoveCurrentAccountKeepsLiveSessionAndAllowsResaving() async throws {
+        let initial = Fixtures.twoAccounts()
+        let rig = TestRig(credential: Fixtures.alpha, vault: initial)
+
+        let removed = try await rig.engine.removeAccount(id: Fixtures.alphaID)
+        XCTAssertEqual(removed, RemoveAccountResult(accountID: Fixtures.alphaID, removedName: "Alpha", clearedUndo: false))
+        XCTAssertEqual(rig.vault.value.accounts, [initial.accounts[1]])
+        XCTAssertEqual(rig.credentials.value, Fixtures.alpha)
+        XCTAssertTrue(rig.credentials.writes.isEmpty)
+        XCTAssertTrue(rig.app.running)
+        XCTAssertEqual(rig.app.stops, 0)
+        XCTAssertEqual(rig.app.starts, 0)
+
+        let status = try await rig.engine.status()
+        XCTAssertNil(status.currentAccountID)
+        XCTAssertEqual(status.currentLabel, "alpha@example.test")
+        XCTAssertEqual(status.accounts.map(\.id), [Fixtures.betaID])
+
+        try await rig.engine.saveCurrent(name: "Alpha Restored")
+        XCTAssertEqual(rig.vault.value.accounts.map(\.name), ["Beta", "Alpha Restored"])
+        assertLockReleased(rig)
+    }
+
+    func testRemoveUnknownAccountFailsAndLeavesVaultUntouched() async throws {
+        let initial = Fixtures.twoAccounts(undo: Fixtures.previousUndo)
+        let rig = TestRig(vault: initial)
+        await expectFailure(containing: "找不到所选账号") {
+            _ = try await rig.engine.removeAccount(id: UUID())
+        }
+        XCTAssertEqual(rig.vault.value, initial)
+        XCTAssertTrue(rig.vault.attempts.isEmpty)
+        XCTAssertTrue(rig.credentials.writes.isEmpty)
+        assertLockReleased(rig)
+    }
 }
