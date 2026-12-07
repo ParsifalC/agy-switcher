@@ -76,6 +76,8 @@ agy-switcher back              # Switch back to the previous account
 | `agy-switcher switch <name\|index\|uuid>` | Stop Antigravity, restore target credentials, and relaunch |
 | `agy-switcher rename <name\|index\|uuid> <new-name>` | Rename a saved account |
 | `agy-switcher remove <name\|index\|uuid>` | Remove a saved account from the vault without signing out (alias: `rm`) |
+| `agy-switcher export [--force] <file> [account...]` | Export all or selected accounts to a passphrase-encrypted file (cross-device) |
+| `agy-switcher import [--replace] <file>` | Import accounts from an encrypted export file (skips existing identities by default) |
 | `agy-switcher back` | Restore the previous account before the last switch (alias: `undo`) |
 | `agy-switcher recover` | Recover from an interrupted switch transaction |
 
@@ -87,6 +89,7 @@ agy-switcher back              # Switch back to the previous account
 <summary>Platform notes & building from source</summary>
 
 - **Windows background mode**: If `Run in background` is enabled in Antigravity, quit it from the tray menu before switching. Custom install paths can be configured with `AGY_DESKTOP_PATH`.
+- **Cross-device migration (`export` / `import`)**: Export files are encrypted with PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM (mode `0600` on macOS) and work across macOS and Windows. Importing skips already-saved identities by default (pass `--replace` to overwrite credentials), auto-disambiguates colliding names, and lets you switch immediately with `agy-switcher switch <name>`. Avoid clicking **Sign out** in Antigravity on any device sharing a refresh token, as that revokes it on the server.
 - **Storage**: macOS stores the vault in Keychain (`com.parsifalc.agy-switcher` / `vault-v1`); Windows stores a DPAPI-encrypted vault in `%LOCALAPPDATA%\Agy Switcher\vault-v1.dpapi`.
 - **Build from source** (Swift 6):
   ```sh

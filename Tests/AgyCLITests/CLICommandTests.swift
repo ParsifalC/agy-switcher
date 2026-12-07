@@ -18,6 +18,13 @@ final class CLICommandTests: XCTestCase {
         XCTAssertEqual(try CLICommand.parse(["rm", "1"]), .remove(target: "1"))
         XCTAssertEqual(try CLICommand.parse(["remove", "--help"]), .help)
         XCTAssertEqual(try CLICommand.parse(["rm", "-h"]), .help)
+        XCTAssertEqual(try CLICommand.parse(["export", "backup.agy"]), .export(path: "backup.agy", targets: [], force: false))
+        XCTAssertEqual(try CLICommand.parse(["export", "-f", "backup.agy", "个人", "2"]), .export(path: "backup.agy", targets: ["个人", "2"], force: true))
+        XCTAssertEqual(try CLICommand.parse(["export", "--force", "backup.agy"]), .export(path: "backup.agy", targets: [], force: true))
+        XCTAssertEqual(try CLICommand.parse(["export", "-h"]), .help)
+        XCTAssertEqual(try CLICommand.parse(["import", "backup.agy"]), .importAccounts(path: "backup.agy", conflictPolicy: .skip))
+        XCTAssertEqual(try CLICommand.parse(["import", "--replace", "backup.agy"]), .importAccounts(path: "backup.agy", conflictPolicy: .replace))
+        XCTAssertEqual(try CLICommand.parse(["import", "--help"]), .help)
         XCTAssertEqual(try CLICommand.parse(["undo"]), .back)
         XCTAssertEqual(try CLICommand.parse(["recover"]), .recover)
     }
@@ -33,7 +40,11 @@ final class CLICommandTests: XCTestCase {
                           ["rename", "-old", "new"], ["rename", "old", "-new"],
                           ["rename", "old", "bad\nname"], ["rename", "old", String(repeating: "a", count: 81)],
                           ["remove"], ["remove", "one", "two"], ["remove", ""], ["remove", "-f"],
-                          ["rm"], ["rm", "one", "two"], ["rm", "bad\tname"]] {
+                          ["rm"], ["rm", "one", "two"], ["rm", "bad\tname"],
+                          ["export"], ["export", "-x", "backup.agy"], ["export", ""], ["export", "   "],
+                          ["export", "bad\npath"], ["export", "backup.agy", ""], ["export", "backup.agy", "-opt"],
+                          ["import"], ["import", "a.agy", "b.agy"], ["import", "-f", "a.agy"],
+                          ["import", ""], ["import", "   "], ["import", "bad\tpath"]] {
             XCTAssertThrowsError(try CLICommand.parse(arguments), "Unexpected valid arguments: \(arguments)")
         }
     }
@@ -47,6 +58,10 @@ final class CLICommandTests: XCTestCase {
         XCTAssertEqual(try CLICommand.parse(["rename", "--", "--help", "-h"]), .rename(target: "--help", newName: "-h"))
         XCTAssertEqual(try CLICommand.parse(["remove", "--", "-工作"]), .remove(target: "-工作"))
         XCTAssertEqual(try CLICommand.parse(["rm", "--", "--help"]), .remove(target: "--help"))
+        XCTAssertEqual(try CLICommand.parse(["export", "--", "-backup.agy", "-工作"]), .export(path: "-backup.agy", targets: ["-工作"], force: false))
+        XCTAssertEqual(try CLICommand.parse(["export", "-f", "--", "-backup.agy", "--help"]), .export(path: "-backup.agy", targets: ["--help"], force: true))
+        XCTAssertEqual(try CLICommand.parse(["import", "--", "-backup.agy"]), .importAccounts(path: "-backup.agy", conflictPolicy: .skip))
+        XCTAssertEqual(try CLICommand.parse(["import", "--replace", "--", "-backup.agy"]), .importAccounts(path: "-backup.agy", conflictPolicy: .replace))
     }
 
     func testExactNameTakesPrecedenceOverIndexAndUUID() throws {
@@ -185,6 +200,118 @@ final class CLICommandTests: XCTestCase {
 
         let removeCurrentOutput = try await executor.run(.remove(target: alphaID.uuidString))
         XCTAssertEqual(removeCurrentOutput, "已移除账号「主号」。当前账号：alpha@example.test（未保存）")
+    }
+
+    func testExportAndImportMessagesSanitizeNamesAndCoverAllStates() {
+        let exportReceipt = CLIOutput.exportCompletedReceipt(
+            ExportAccountsResult(accountNames: ["Work\u{1b}[31m\nBad", "个人"], bundleData: Data()),
+            path: "/tmp/out\u{1b}[32m.agy"
+        )
+        XCTAssertTrue(exportReceipt.contains("已加密导出 2 个账号"))
+        XCTAssertFalse(exportReceipt.contains("\u{1b}"))
+        XCTAssertFalse(exportReceipt.contains("\nBad"))
+
+        let importMixed = CLIOutput.importCompletedReceipt(ImportAccountsResult(changes: [
+            ImportedAccountChange(originalName: "个人", savedName: "个人", action: .added),
+            ImportedAccountChange(originalName: "工作", savedName: "工作 (2)", action: .added),
+            ImportedAccountChange(originalName: "A\u{1b}[31m\nB", savedName: "主号", action: .replaced),
+            ImportedAccountChange(originalName: "旧", savedName: "旧", action: .skipped)
+        ]))
+        XCTAssertTrue(importMixed.contains("新增 2 个"))
+        XCTAssertTrue(importMixed.contains("更新 1 个"))
+        XCTAssertTrue(importMixed.contains("跳过 1 个已有账号"))
+        XCTAssertTrue(importMixed.contains("+ 个人"))
+        XCTAssertTrue(importMixed.contains("+ 工作 → 工作 (2)（原名称已存在）"))
+        XCTAssertTrue(importMixed.contains("~ 主号（已更新凭据）"))
+        XCTAssertTrue(importMixed.contains("- 旧（已存在，已跳过）"))
+        XCTAssertTrue(importMixed.contains("agy-switcher switch"))
+        XCTAssertFalse(importMixed.contains("\u{1b}"))
+
+        let importSkippedOnly = CLIOutput.importCompletedReceipt(ImportAccountsResult(changes: [
+            ImportedAccountChange(originalName: "个人", savedName: "个人", action: .skipped)
+        ]))
+        XCTAssertTrue(importSkippedOnly.contains("未导入新账号"))
+        XCTAssertTrue(importSkippedOnly.contains("--replace"))
+    }
+
+    func testExecutorRunsExportAndImportAcrossEngines() async throws {
+        let alpha = Data(#"{"id_token_email":"alpha@example.test","token":{"access_token":"a","refresh_token":"ra"}}"#.utf8)
+        let beta = Data(#"{"id_token_email":"beta@example.test","token":{"access_token":"b","refresh_token":"rb"}}"#.utf8)
+
+        var sourceVault = Vault()
+        sourceVault.accounts = [
+            SavedAccount(id: UUID(), name: "个人", savedAt: Date(timeIntervalSince1970: 1), credential: alpha),
+            SavedAccount(id: UUID(), name: "工作", savedAt: Date(timeIntervalSince1970: 2), credential: beta)
+        ]
+
+        final class Box: @unchecked Sendable {
+            var data: Data?
+            var prompts: [PassphraseRequest] = []
+        }
+        let box = Box()
+
+        let sourceEngine = SwitcherEngine(
+            credentials: InMemoryCredentialStore(value: alpha),
+            storage: InMemoryVaultStore(vault: sourceVault),
+            app: InMemoryAppLifecycle(),
+            lock: NoopOperationLock()
+        )
+        let sourceExecutor = CLIExecutor(
+            engine: sourceEngine,
+            readPassphrase: { request in
+                box.prompts.append(request)
+                return "shared-secret-123"
+            },
+            preflightExportFile: { _, _ in },
+            writeExportFile: { data, _, _ in box.data = data }
+        )
+
+        let exportOut = try await sourceExecutor.run(.export(path: "/tmp/accounts.agy", targets: [], force: false))
+        XCTAssertTrue(exportOut.contains("已加密导出 2 个账号（个人、工作）"))
+        XCTAssertTrue(exportOut.contains("当前账号：个人"))
+        XCTAssertEqual(box.prompts, [.exportNew])
+        XCTAssertNotNil(box.data)
+
+        // Preflight failure on export must fail before asking for passphrase.
+        let failingExecutor = CLIExecutor(
+            engine: sourceEngine,
+            readPassphrase: { _ in
+                XCTFail("Should not prompt for passphrase when preflight fails")
+                return "unused-passphrase"
+            },
+            preflightExportFile: { _, _ in throw CLIError("目标文件已存在。") }
+        )
+        do {
+            _ = try await failingExecutor.run(.export(path: "/tmp/accounts.agy", targets: [], force: false))
+            XCTFail("Expected preflight failure")
+        } catch {}
+
+        // Import onto a fresh device engine and switch to imported account.
+        let targetCreds = InMemoryCredentialStore(value: nil)
+        let targetEngine = SwitcherEngine(
+            credentials: targetCreds,
+            storage: InMemoryVaultStore(vault: Vault()),
+            app: InMemoryAppLifecycle(),
+            lock: NoopOperationLock()
+        )
+        let targetExecutor = CLIExecutor(
+            engine: targetEngine,
+            readPassphrase: { request in
+                box.prompts.append(request)
+                return "shared-secret-123"
+            },
+            readExportFile: { _ in box.data! }
+        )
+
+        let importOut = try await targetExecutor.run(.importAccounts(path: "/tmp/accounts.agy", conflictPolicy: .skip))
+        XCTAssertTrue(importOut.contains("导入完成（新增 2 个）"))
+        XCTAssertTrue(importOut.contains("+ 个人"))
+        XCTAssertTrue(importOut.contains("+ 工作"))
+        XCTAssertEqual(box.prompts, [.exportNew, .importExisting])
+
+        let switchOut = try await targetExecutor.run(.switchAccount(target: "工作"))
+        XCTAssertEqual(switchOut, "账号切换完成。当前账号：工作")
+        XCTAssertEqual(targetCreds.value, beta)
     }
 }
 

@@ -13,6 +13,8 @@ enum CLIOutput {
       switch <名称|序号|UUID>           切换到已保存的账号
       rename <名称|序号|UUID> <新名称>  重命名已保存的账号
       remove <名称|序号|UUID>           从账号库移除已保存的账号（不影响当前登录；别名：rm）
+      export [--force] <文件> [账号...] 用口令加密导出全部或指定账号到文件（可跨设备迁移）
+      import [--replace] <文件>         从加密导出文件导入账号到本机账号库（默认跳过已有账号）
       back                              回退到上一次切换前的状态（别名：undo）
       recover                           恢复中断的操作
       help                              显示帮助（也支持 --help、-h）
@@ -25,8 +27,10 @@ enum CLIOutput {
       agy-switcher switch "个人"
       agy-switcher rename "个人" "主号"
       agy-switcher remove "工作"
+      agy-switcher export ~/agy-accounts.agy
+      agy-switcher import ~/agy-accounts.agy
 
-    切换、重命名和移除均优先匹配完整名称，再匹配 UUID，最后匹配从 1 开始的列表序号。
+    切换、重命名、移除和导出均优先匹配完整名称，再匹配 UUID，最后匹配从 1 开始的列表序号。
     例如，存在名为“2”的账号时，switch 2 会选择该账号；其他账号可使用 UUID。
     名称含空格请加引号；以 - 开头请使用 --，例如：save -- "-工作"。
     macOS 读取或保存账号时，系统可能请求钥匙串访问权限。
@@ -107,6 +111,53 @@ enum CLIOutput {
             return "已移除账号「\(name)」，并清除指向该账号的回退记录。"
         }
         return "已移除账号「\(name)」。"
+    }
+
+    static func exportCompletedReceipt(_ result: ExportAccountsResult, path: String) -> String {
+        let names = result.accountNames.map(plainText).joined(separator: "、")
+        let safePath = plainText(path)
+        return """
+        已加密导出 \(result.accountNames.count) 个账号（\(names)）到：\(safePath)
+        提示：导出文件包含登录凭据，请妥善保管；在其他设备运行 agy-switcher import <文件> 即可导入使用。
+        """ + "\n"
+    }
+
+    static func importCompletedReceipt(_ result: ImportAccountsResult) -> String {
+        var summaryParts: [String] = []
+        if result.addedCount > 0 { summaryParts.append("新增 \(result.addedCount) 个") }
+        if result.replacedCount > 0 { summaryParts.append("更新 \(result.replacedCount) 个") }
+        if result.skippedCount > 0 { summaryParts.append("跳过 \(result.skippedCount) 个已有账号") }
+
+        let header: String
+        if result.addedCount == 0 && result.replacedCount == 0 {
+            header = "未导入新账号（\(summaryParts.joined(separator: "，"))）："
+        } else {
+            header = "导入完成（\(summaryParts.joined(separator: "，"))）："
+        }
+
+        var lines = [header]
+        for change in result.changes {
+            let original = plainText(change.originalName)
+            let saved = plainText(change.savedName)
+            switch change.action {
+            case .added:
+                if original == saved {
+                    lines.append("  + \(saved)")
+                } else {
+                    lines.append("  + \(original) → \(saved)（原名称已存在）")
+                }
+            case .replaced:
+                lines.append("  ~ \(saved)（已更新凭据）")
+            case .skipped:
+                lines.append("  - \(saved)（已存在，已跳过）")
+            }
+        }
+        if result.addedCount > 0 || result.replacedCount > 0 {
+            lines.append("提示：运行 agy-switcher switch <名称> 即可切换到导入的账号。")
+        } else if result.skippedCount > 0 {
+            lines.append("如需用导出文件覆盖已有账号凭据，请添加 --replace 选项。")
+        }
+        return lines.joined(separator: "\n") + "\n"
     }
 
     static func currentAccount(_ status: SwitcherStatus) -> String {

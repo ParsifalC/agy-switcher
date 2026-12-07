@@ -76,6 +76,8 @@ agy-switcher back            # 一键切回上一个账号
 | `agy-switcher switch <名称\|序号\|UUID>` | 退出 Antigravity、切换到目标账号并重新启动 |
 | `agy-switcher rename <名称\|序号\|UUID> <新名称>` | 重命名已保存的账号 |
 | `agy-switcher remove <名称\|序号\|UUID>` | 从账号库移除已保存的账号（不影响当前登录；别名 `rm`） |
+| `agy-switcher export [--force] <文件> [账号...]` | 使用口令加密导出全部或指定账号到文件（支持跨设备迁移） |
+| `agy-switcher import [--replace] <文件>` | 从加密导出文件导入账号到本机账号库（默认跳过已有账号） |
 | `agy-switcher back` | 切回上一次切换前的账号（别名 `undo`） |
 | `agy-switcher recover` | 恢复意外中断的切换事务 |
 
@@ -86,7 +88,8 @@ agy-switcher back            # 一键切回上一个账号
 <details>
 <summary>使用细节与平台注意事项（Windows 后台模式 / 自定义路径 / 特殊名称）</summary>
 
-- **名称匹配优先级**：`switch`、`rename`、`remove` 依次匹配完整名称 → UUID → 从 1 开始的列表序号；名称含空格请加引号，以 `-` 开头请使用 `--`（如 `agy-switcher save -- "-工作"`）。
+- **名称匹配优先级**：`switch`、`rename`、`remove`、`export` 依次匹配完整名称 → UUID → 从 1 开始的列表序号；名称含空格请加引号，以 `-` 开头请使用 `--`（如 `agy-switcher save -- "-工作"`）。
+- **跨设备迁移（`export` / `import`）**：导出文件采用 PBKDF2-HMAC-SHA256（600,000 次迭代）+ AES-256-GCM 口令加密（macOS 写入权限 `0600`），仅包含账号凭据不含本机回退状态，支持 macOS 与 Windows 互通。导入时默认跳过本机已存在的同身份账号（传 `--replace` 可覆盖凭据），新账号若与本机重名会自动附加序号；导入后运行 `agy-switcher switch <名称>` 即可直接使用。注意：多台设备共用同一 Refresh Token 时，切勿在任意一台的客户端里点击 `Sign out`，否则会导致服务端吊销该凭据。
 - **自定义安装路径（Windows）**：如 Antigravity 安装在非默认位置，可设置环境变量 `AGY_DESKTOP_PATH` 指向安装目录或 `Antigravity.exe`。
 - **Windows 后台运行**：若在 Antigravity 中开启了 `Run in background`，请先通过系统托盘菜单的 `Quit` 退出，再执行切换。
 - **macOS 签名说明**：Release 产物使用 ad-hoc 签名，未经过 Apple 公证；共享的 `gemini` / `antigravity` 凭据通过系统 `/usr/bin/security` 读写，避免与 Antigravity 争夺钥匙串权限导致重复弹窗。

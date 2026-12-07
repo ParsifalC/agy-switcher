@@ -9,6 +9,8 @@ enum CLICommand: Equatable {
     case switchAccount(target: String)
     case rename(target: String, newName: String)
     case remove(target: String)
+    case export(path: String, targets: [String], force: Bool)
+    case importAccounts(path: String, conflictPolicy: ImportConflictPolicy)
     case back
     case recover
 
@@ -21,7 +23,7 @@ enum CLICommand: Equatable {
             return .help
         }
 
-        guard ["add", "save", "list", "switch", "rename", "remove", "rm", "back", "undo", "recover"].contains(verb) else {
+        guard ["add", "save", "list", "switch", "rename", "remove", "rm", "export", "import", "back", "undo", "recover"].contains(verb) else {
             throw CLIError("未知命令。运行 agy-switcher help 查看用法。")
         }
         if rest == ["--help"] || rest == ["-h"] { return .help }
@@ -57,6 +59,27 @@ enum CLICommand: Equatable {
                 throw CLIError("用法：agy-switcher remove <名称|序号|UUID>。名称含空格时请加引号。")
             }
             return .remove(target: try validatedName(values[0]))
+        case "export":
+            let parsed = try operandsWithFlags(rest, allowedFlags: ["-f", "--force"])
+            guard let rawPath = parsed.operands.first else {
+                throw CLIError("用法：agy-switcher export [--force] <文件路径> [名称|序号|UUID ...]。")
+            }
+            let path = try validatedPath(rawPath)
+            let rawTargets = Array(parsed.operands.dropFirst())
+            guard rawTargets.count <= 50 else {
+                throw CLIError("一次最多指定 50 个要导出的账号。")
+            }
+            let targets = try rawTargets.map { try validatedName($0) }
+            let force = parsed.flags.contains("-f") || parsed.flags.contains("--force")
+            return .export(path: path, targets: targets, force: force)
+        case "import":
+            let parsed = try operandsWithFlags(rest, allowedFlags: ["--replace"])
+            guard parsed.operands.count == 1 else {
+                throw CLIError("用法：agy-switcher import [--replace] <文件路径>。")
+            }
+            let path = try validatedPath(parsed.operands[0])
+            let policy: ImportConflictPolicy = parsed.flags.contains("--replace") ? .replace : .skip
+            return .importAccounts(path: path, conflictPolicy: policy)
         default:
             guard rest.isEmpty else { throw CLIError("此命令不接受额外参数。运行 agy-switcher help 查看用法。") }
             switch verb {
@@ -68,6 +91,14 @@ enum CLICommand: Equatable {
     }
 
     private static func operands(_ arguments: [String]) throws -> [String] {
+        try operandsWithFlags(arguments, allowedFlags: []).operands
+    }
+
+    private static func operandsWithFlags(
+        _ arguments: [String],
+        allowedFlags: Set<String>
+    ) throws -> (flags: Set<String>, operands: [String]) {
+        var flags = Set<String>()
         var result: [String] = []
         var literalOnly = false
         for argument in arguments {
@@ -76,11 +107,28 @@ enum CLICommand: Equatable {
                 continue
             }
             if !literalOnly && argument.hasPrefix("-") {
-                throw CLIError("不支持此选项。名称以 - 开头时，请在名称前添加 --；运行 agy-switcher help 查看用法。")
+                if allowedFlags.contains(argument) {
+                    flags.insert(argument)
+                    continue
+                }
+                throw CLIError("不支持此选项。名称或路径以 - 开头时，请在其前添加 --；运行 agy-switcher help 查看用法。")
             }
             result.append(argument)
         }
-        return result
+        return (flags, result)
+    }
+
+    private static func validatedPath(_ raw: String) throws -> String {
+        guard !raw.contains(where: { $0.isNewline }),
+              !raw.utf8.contains(0),
+              raw.rangeOfCharacter(from: .controlCharacters) == nil else {
+            throw CLIError("文件路径不能包含换行、制表符等控制字符。")
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw CLIError("请提供有效的文件路径。")
+        }
+        return raw
     }
 
     private static func validatedName(_ raw: String) throws -> String {

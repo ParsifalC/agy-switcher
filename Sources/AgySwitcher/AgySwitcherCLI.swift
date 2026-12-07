@@ -24,9 +24,31 @@ struct AgySwitcherCLI {
     }
 }
 
+enum PassphraseRequest: Equatable, Sendable {
+    case exportNew
+    case importExisting
+}
+
 struct CLIExecutor {
     let engine: SwitcherEngine
     var onProgress: (@Sendable (String) -> Void)?
+    var readPassphrase: @Sendable (PassphraseRequest) throws -> String = { request in
+        switch request {
+        case .exportNew:
+            return try PassphraseReader.read(.exportNew)
+        case .importExisting:
+            return try PassphraseReader.read(.importExisting)
+        }
+    }
+    var preflightExportFile: @Sendable (URL, Bool) throws -> Void = { url, overwrite in
+        try ExportFileStore.preflightWrite(to: url, overwrite: overwrite)
+    }
+    var readExportFile: @Sendable (URL) throws -> Data = { url in
+        try ExportFileStore.read(from: url)
+    }
+    var writeExportFile: @Sendable (Data, URL, Bool) throws -> Void = { data, url, overwrite in
+        try ExportFileStore.write(data, to: url, overwrite: overwrite)
+    }
 
     func run(_ command: CLICommand) async throws -> String {
         switch command {
@@ -65,6 +87,44 @@ struct CLIExecutor {
                 let account = try AccountSelector.resolve(target, in: status.accounts)
                 let result = try await engine.removeAccount(id: account.id)
                 return CLIOutput.removeCompletedReceipt(result)
+            }
+        case .export(let path, let targets, let force):
+            return try await perform {
+                let status = try await engine.status()
+                guard !status.pendingRecovery else {
+                    throw CLIError(CLIOutput.recoveryHint)
+                }
+                let targetIDs: [UUID]?
+                if targets.isEmpty {
+                    guard !status.accounts.isEmpty else {
+                        throw CLIError("账号库中尚未保存任何账号，无法导出。")
+                    }
+                    targetIDs = nil
+                } else {
+                    targetIDs = try targets.map { try AccountSelector.resolve($0, in: status.accounts).id }
+                }
+                let url = URL(fileURLWithPath: path)
+                try preflightExportFile(url, force)
+                let passphrase = try readPassphrase(.exportNew)
+                let result = try await engine.exportAccounts(ids: targetIDs, passphrase: passphrase)
+                try writeExportFile(result.bundleData, url, force)
+                return CLIOutput.exportCompletedReceipt(result, path: url.path)
+            }
+        case .importAccounts(let path, let conflictPolicy):
+            return try await perform {
+                let url = URL(fileURLWithPath: path)
+                let bundleData = try readExportFile(url)
+                let status = try await engine.status()
+                guard !status.pendingRecovery else {
+                    throw CLIError(CLIOutput.recoveryHint)
+                }
+                let passphrase = try readPassphrase(.importExisting)
+                let result = try await engine.importAccounts(
+                    from: bundleData,
+                    passphrase: passphrase,
+                    conflictPolicy: conflictPolicy
+                )
+                return CLIOutput.importCompletedReceipt(result)
             }
         case .back:
             return try await perform("已回退到上一次切换前的状态。") {

@@ -71,6 +71,72 @@ public struct RemoveAccountResult: Equatable, Sendable {
     }
 }
 
+public struct ExportedAccount: Codable, Equatable, Sendable {
+    public var name: String
+    public var savedAt: Date
+    public var credential: Data
+    public init(name: String, savedAt: Date, credential: Data) {
+        self.name = name
+        self.savedAt = savedAt
+        self.credential = credential
+    }
+}
+
+public struct ExportPayload: Codable, Equatable, Sendable {
+    public var version: Int = 1
+    public var exportedAt: Date
+    public var accounts: [ExportedAccount]
+    public init(version: Int = 1, exportedAt: Date = Date(), accounts: [ExportedAccount]) {
+        self.version = version
+        self.exportedAt = exportedAt
+        self.accounts = accounts
+    }
+}
+
+public enum ImportConflictPolicy: Equatable, Sendable {
+    case skip
+    case replace
+}
+
+public struct ExportAccountsResult: Equatable, Sendable {
+    public let accountNames: [String]
+    public let bundleData: Data
+    public init(accountNames: [String], bundleData: Data) {
+        self.accountNames = accountNames
+        self.bundleData = bundleData
+    }
+}
+
+public struct ImportedAccountChange: Equatable, Sendable {
+    public enum Action: Equatable, Sendable {
+        case added
+        case replaced
+        case skipped
+    }
+
+    public let originalName: String
+    public let savedName: String
+    public let action: Action
+
+    public init(originalName: String, savedName: String, action: Action) {
+        self.originalName = originalName
+        self.savedName = savedName
+        self.action = action
+    }
+}
+
+public struct ImportAccountsResult: Equatable, Sendable {
+    public let changes: [ImportedAccountChange]
+
+    public var addedCount: Int { changes.filter { $0.action == .added }.count }
+    public var replacedCount: Int { changes.filter { $0.action == .replaced }.count }
+    public var skippedCount: Int { changes.filter { $0.action == .skipped }.count }
+
+    public init(changes: [ImportedAccountChange]) {
+        self.changes = changes
+    }
+}
+
 /// All sensitive state is encoded into one atomic, protected local vault.
 public struct SavedAccount: Codable, Equatable {
     public var id: UUID

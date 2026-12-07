@@ -136,6 +136,104 @@ public actor SwitcherEngine {
         return RemoveAccountResult(accountID: removed.id, removedName: removed.name, clearedUndo: clearedUndo)
     }
 
+    public func exportAccounts(ids: [UUID]? = nil, passphrase: String) async throws -> ExportAccountsResult {
+        try ExportBundle.validateExportPassphrase(passphrase)
+        let selected: [SavedAccount] = try {
+            try begin()
+            defer { end() }
+            let vault = try readyVault()
+            if let ids {
+                guard !ids.isEmpty else {
+                    throw SwitcherError.message("请指定要导出的账号。")
+                }
+                var seen = Set<UUID>()
+                var result: [SavedAccount] = []
+                for id in ids where seen.insert(id).inserted {
+                    guard let account = vault.accounts.first(where: { $0.id == id }) else {
+                        throw SwitcherError.message("找不到所选账号，请运行 agy-switcher list 查看账号。")
+                    }
+                    result.append(account)
+                }
+                return result
+            }
+            guard !vault.accounts.isEmpty else {
+                throw SwitcherError.message("账号库中尚未保存任何账号，无法导出。")
+            }
+            return vault.accounts
+        }()
+
+        let payload = ExportPayload(
+            exportedAt: Date(),
+            accounts: selected.map {
+                ExportedAccount(name: $0.name, savedAt: $0.savedAt, credential: $0.credential)
+            }
+        )
+        let bundleData = try ExportBundle.seal(payload, passphrase: passphrase)
+        return ExportAccountsResult(accountNames: selected.map(\.name), bundleData: bundleData)
+    }
+
+    @discardableResult
+    public func importAccounts(
+        from bundleData: Data,
+        passphrase: String,
+        conflictPolicy: ImportConflictPolicy = .skip
+    ) async throws -> ImportAccountsResult {
+        let payload = try ExportBundle.open(bundleData, passphrase: passphrase)
+
+        try begin()
+        defer { end() }
+        var vault = try readyVault()
+        var changes: [ImportedAccountChange] = []
+        var mutated = false
+
+        for item in payload.accounts {
+            let importedCredential = try Credential(item.credential)
+            if let existingID = matching(importedCredential, in: vault),
+               let index = vault.accounts.firstIndex(where: { $0.id == existingID }) {
+                let localName = vault.accounts[index].name
+                switch conflictPolicy {
+                case .skip:
+                    changes.append(ImportedAccountChange(
+                        originalName: item.name,
+                        savedName: localName,
+                        action: .skipped
+                    ))
+                case .replace:
+                    vault.accounts[index].credential = item.credential
+                    vault.accounts[index].savedAt = item.savedAt
+                    mutated = true
+                    changes.append(ImportedAccountChange(
+                        originalName: item.name,
+                        savedName: localName,
+                        action: .replaced
+                    ))
+                }
+            } else {
+                guard vault.accounts.count < 50 else {
+                    throw SwitcherError.message("导入后将超过账号保存上限（50 个），已取消导入并保留本机数据。")
+                }
+                let finalName = importedAccountName(preferred: item.name, credential: importedCredential, in: vault)
+                vault.accounts.append(SavedAccount(
+                    id: UUID(),
+                    name: finalName,
+                    savedAt: item.savedAt,
+                    credential: item.credential
+                ))
+                mutated = true
+                changes.append(ImportedAccountChange(
+                    originalName: item.name,
+                    savedName: finalName,
+                    action: .added
+                ))
+            }
+        }
+
+        if mutated {
+            try storage.save(vault)
+        }
+        return ImportAccountsResult(changes: changes)
+    }
+
     /// Saves or refreshes the current account, clears ONLY local credentials (no server-side revoke),
     /// and starts Antigravity at the sign-in screen so a new account can be signed in safely.
     public func prepareAddAccount() async throws -> AddPreparationResult {
@@ -497,6 +595,24 @@ public actor SwitcherEngine {
         candidate.rangeOfCharacter(from: .controlCharacters) == nil &&
         candidate != reservedName &&
         !vault.accounts.contains(where: { $0.name == candidate })
+    }
+
+    private func importedAccountName(preferred: String, credential: Credential, in vault: Vault) -> String {
+        if isValidAutomaticName(preferred, in: vault) {
+            return preferred
+        }
+        for suffix in 2...100 {
+            let tag = " (\(suffix))"
+            let maxBase = max(1, 80 - tag.count)
+            let base = String(preferred.prefix(maxBase)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !base.isEmpty {
+                let candidate = base + tag
+                if isValidAutomaticName(candidate, in: vault) {
+                    return candidate
+                }
+            }
+        }
+        return automaticName(for: credential, in: vault)
     }
 
     private func automaticName(for credential: Credential, in vault: Vault, excluding reservedName: String? = nil) -> String {
