@@ -133,4 +133,6 @@ bash scripts/package-macos.sh arm64
 
 ## 许可证与致谢
 
-基于 [MIT 许可证](LICENSE) 开源。存储与恢复设计参考了 `shengyy/orbitswitch` 与 `ismaelsoilet/antigravity-account-switcher`，第三方许可与版权声明见 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)。
+- **社区支持**：感谢 [LinuxDo](https://linux.do) 提供支持。
+- **开源协议**：基于 [MIT 许可证](LICENSE) 开源。
+- **参考与声明**：存储与恢复设计参考了 `shengyy/orbitswitch` 与 `ismaelsoilet/antigravity-account-switcher`，第三方许可与版权声明见 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)。

@@ -103,6 +103,7 @@ agy-switcher back              # Switch back to the previous account
 
 ---
 
-## License
+## License & Acknowledgments
 
-MIT License — see [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
+- **Community Support**: Thanks to [LinuxDo](https://linux.do) for the support.
+- **License**: MIT License — see [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
