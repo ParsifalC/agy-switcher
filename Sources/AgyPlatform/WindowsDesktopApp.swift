@@ -7,9 +7,21 @@ import WinSDK
 public final class DesktopApp: AppLifecycle {
     /// The installation directory, including when initialized with Antigravity.exe.
     public let url: URL
+    private let waitPolicy: DesktopStopWaitPolicy
+    private let onProgress: (@Sendable (String) -> Void)?
 
-    public init(url: URL) {
+    public convenience init(url: URL) {
+        self.init(url: url, waitPolicy: .failOnTimeout(), onProgress: nil)
+    }
+
+    init(
+        url: URL,
+        waitPolicy: DesktopStopWaitPolicy,
+        onProgress: (@Sendable (String) -> Void)?
+    ) {
         self.url = WindowsDesktopInstallation.rootURL(url)
+        self.waitPolicy = waitPolicy
+        self.onProgress = onProgress
     }
 
     /// A nonempty override is exclusive. Invalid overrides produce no candidates.
@@ -31,35 +43,98 @@ public final class DesktopApp: AppLifecycle {
 
     public func assertStopped() async throws {
         let running = try processes()
-        try assertNoCLI(running)
+        try assertSelectedInstallation(running)
         guard running.isEmpty else {
-            throw SwitcherError.message("Antigravity 或其后台服务仍在运行，已停止修改账号。请先退出 App 后重试。")
+            throw SwitcherError.message(
+                CLIProcessConflictFormatter.desktopStillRunningMessage(for: processDetails(for: running), platform: .windows)
+            )
         }
     }
 
     public func stop() async throws {
         _ = try version()
-        let running = try processes()
-        try assertSelectedInstallation(running)
-        let main = running.filter { WindowsDesktopPaths.equal($0.path, mainURL.path) }
-        try WindowsDesktopNative.closeWindows(of: main)
-
         let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(25))
+        let loopStart = clock.now
+        var requestedClose = false
+        var desktopWaitStartedAt: ContinuousClock.Instant?
         var quietSince: ContinuousClock.Instant?
-        while clock.now < deadline {
+        var tracker = StopWaitTracker(updateThrottle: waitPolicy.updateThrottle)
+
+        while true {
             try Task.checkCancellation()
-            let remaining = try processes()
-            try assertSelectedInstallation(remaining)
-            if remaining.isEmpty {
-                if let quietSince, quietSince.duration(to: clock.now) >= .milliseconds(600) { return }
-                if quietSince == nil { quietSince = clock.now }
+            let now = clock.now
+            let loopElapsed = loopStart.duration(to: now)
+            let running = try processes()
+
+            let cliProcesses = running.filter { WindowsDesktopPaths.isCLI($0.path) }
+            if !cliProcesses.isEmpty {
+                quietSince = nil
+                let details = processDetails(for: cliProcesses)
+                guard waitPolicy.waitForBlockers else {
+                    throw SwitcherError.message(
+                        CLIProcessConflictFormatter.message(for: details, platform: .windows, mode: .abort)
+                    )
+                }
+                if let notice = tracker.update(kind: .cli, processes: details, elapsed: loopElapsed, platform: .windows) {
+                    onProgress?(notice)
+                }
+                try await Task.sleep(nanoseconds: 250_000_000)
+                continue
+            }
+
+            let otherProcesses = running.filter { !WindowsDesktopPaths.isWithin($0.path, root: url.path) }
+            if !otherProcesses.isEmpty {
+                quietSince = nil
+                let details = processDetails(for: otherProcesses)
+                guard waitPolicy.waitForBlockers else {
+                    throw SwitcherError.message(
+                        CLIProcessConflictFormatter.otherInstallationMessage(for: details, platform: .windows, mode: .abort)
+                    )
+                }
+                if let notice = tracker.update(kind: .otherInstallation, processes: details, elapsed: loopElapsed, platform: .windows) {
+                    onProgress?(notice)
+                }
+                try await Task.sleep(nanoseconds: 250_000_000)
+                continue
+            }
+
+            if let resumed = tracker.notifyExternalBlockerCleared() {
+                onProgress?(resumed)
+            }
+
+            if !requestedClose {
+                let main = running.filter { WindowsDesktopPaths.equal($0.path, mainURL.path) }
+                try WindowsDesktopNative.closeWindows(of: main)
+                requestedClose = true
+                desktopWaitStartedAt = clock.now
+            }
+
+            if running.isEmpty {
+                if let quietSince, quietSince.duration(to: now) >= .milliseconds(600) {
+                    if let cleared = tracker.notifyAllCleared() {
+                        onProgress?(cleared)
+                    }
+                    return
+                }
+                if quietSince == nil { quietSince = now }
             } else {
                 quietSince = nil
+                let waitStart = desktopWaitStartedAt ?? now
+                let desktopElapsed = waitStart.duration(to: now)
+                if let timeout = waitPolicy.stopTimeout, desktopElapsed >= timeout {
+                    throw SwitcherError.message(
+                        CLIProcessConflictFormatter.desktopTimeoutMessage(for: processDetails(for: running), platform: .windows)
+                    )
+                }
+                if waitPolicy.waitForBlockers, desktopElapsed >= waitPolicy.desktopNoticeDelay {
+                    let details = processDetails(for: running)
+                    if let notice = tracker.update(kind: .desktop, processes: details, elapsed: loopElapsed, platform: .windows) {
+                        onProgress?(notice)
+                    }
+                }
             }
             try await Task.sleep(nanoseconds: 200_000_000)
         }
-        throw SwitcherError.message("等待 Antigravity 退出超时，账号未被修改。请结束正在进行的任务，通过托盘菜单 Quit 退出 App 后重试。")
     }
 
     public func start() async throws {
@@ -121,16 +196,26 @@ public final class DesktopApp: AppLifecycle {
         return all.filter { WindowsDesktopPaths.isRelated($0.path, installation: url.path, otherInstallations: roots) }
     }
 
+    private func processDetails(for processes: [WindowsDesktopProcess]) -> [CLIProcessInfo] {
+        processes.map { CLIProcessInfo(pid: UInt64($0.identity.pid), path: $0.path) }
+    }
+
     private func assertNoCLI(_ processes: [WindowsDesktopProcess]) throws {
-        guard !processes.contains(where: { WindowsDesktopPaths.isCLI($0.path) }) else {
-            throw SwitcherError.message("agy CLI 仍在运行并可能刷新登录凭据，请先退出 agy CLI 后重试。")
+        let cliProcesses = processes.filter { WindowsDesktopPaths.isCLI($0.path) }
+        guard cliProcesses.isEmpty else {
+            throw SwitcherError.message(
+                CLIProcessConflictFormatter.message(for: processDetails(for: cliProcesses), platform: .windows, mode: .abort)
+            )
         }
     }
 
     private func assertSelectedInstallation(_ processes: [WindowsDesktopProcess]) throws {
         try assertNoCLI(processes)
-        guard processes.allSatisfy({ WindowsDesktopPaths.isWithin($0.path, root: url.path) }) else {
-            throw SwitcherError.message("发现另一位置的 Antigravity 正在运行，请先退出后重试。")
+        let others = processes.filter { !WindowsDesktopPaths.isWithin($0.path, root: url.path) }
+        guard others.isEmpty else {
+            throw SwitcherError.message(
+                CLIProcessConflictFormatter.otherInstallationMessage(for: processDetails(for: others), platform: .windows, mode: .abort)
+            )
         }
     }
 }

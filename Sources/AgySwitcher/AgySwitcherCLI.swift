@@ -12,10 +12,11 @@ struct AgySwitcherCLI {
                 print(CLIOutput.help)
                 return
             }
-            let engine = try LiveEnvironment.makeEngine()
-            let output = try await CLIExecutor(engine: engine, onProgress: { line in
+            let progress: @Sendable (String) -> Void = { line in
                 CLIOutput.writeProgress(line)
-            }).run(command)
+            }
+            let engine = try LiveEnvironment.makeEngine(onProgress: progress)
+            let output = try await CLIExecutor(engine: engine, onProgress: progress).run(command)
             print(output)
         } catch {
             CLIOutput.writeError(error.localizedDescription)
