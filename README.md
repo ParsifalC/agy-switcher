@@ -2,34 +2,39 @@
 
 # agy-switcher
 
-**Google Antigravity Desktop 多账号一键切换工具（macOS / Windows）**
+**Pure-local CLI account switcher for Google Antigravity Desktop (macOS & Windows)**
 
-切号不掉登录 · 不吊销旧账号 Token · 告别反复钥匙串弹窗 · 失败自动回滚
+Zero network calls · No proxy or account pool · Non-revoking onboarding · Transactional rollback
 
 [![Release](https://img.shields.io/github/v/release/ParsifalC/agy-switcher?style=flat-square)](https://github.com/ParsifalC/agy-switcher/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue?style=flat-square)](#安装)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue?style=flat-square)](#install)
 [![License](https://img.shields.io/github/license/ParsifalC/agy-switcher?style=flat-square)](LICENSE)
 
-简体中文 · [English](README.en.md)
+English · [简体中文](README.zh-CN.md)
 
 </div>
 
 ---
 
-## 为什么用 agy-switcher？
+> [!NOTE]
+> **Local-only security boundary**: `agy-switcher` makes **zero network requests**, runs **no proxy or account pool**, and **never extracts or redistributes tokens** to third-party services. It only saves and restores your own official Google Antigravity Desktop credentials locally using native OS encryption (macOS Keychain / Windows DPAPI).
 
-- **切号不断登**：直接保存并切换本机登录凭据，不需要在客户端里反复退出再扫码/输密码。
-- **安全添新号**：`agy-switcher add` 只清空本机凭据，**不会触发服务端吊销**上一个账号的 Refresh Token。
-- **开箱即用**：单文件原生命令行工具，支持 Apple Silicon、Intel Mac 和 Windows x64。
-- **安全可靠**：切换前自动留存恢复点，中断或启动异常会自动回滚；凭据存放在系统钥匙串（macOS）或 DPAPI 加密库（Windows）。
+## Why agy-switcher?
+
+- **One-command switching**: Save multiple personal/work Google Antigravity Desktop accounts and switch by name, index, or UUID without repeating the OAuth sign-in dance.
+- **Non-revoking account onboarding**: `agy-switcher add` clears only local credentials so Antigravity does **not** revoke your previous account's refresh token on the server.
+- **No macOS Keychain prompt spam**: Reads and writes Antigravity's shared Keychain item via `/usr/bin/security` so ACLs stay aligned with Antigravity Desktop.
+- **Transactional safety**: Detects blocking processes, waits cleanly for Antigravity and `language_server` to exit, writes a recovery journal before mutating credentials, verifies readback and relaunch, and rolls back automatically on failure.
+- **Cross-device encrypted migration**: Export and import accounts between macOS and Windows with PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM passphrase encryption.
+- **Native single binary**: Built in Swift 6 with zero runtime dependencies for Apple Silicon, Intel Mac, and Windows x64.
 
 ---
 
-## 安装
+## Install
 
-需要 **Antigravity Desktop 2.x**（macOS 13+ / Windows 10 & 11 x64）。
+Requires **Antigravity Desktop 2.x** (macOS 13+ or Windows 10/11 x64).
 
-### macOS（自动适配 Apple Silicon / Intel）
+### macOS (Apple Silicon & Intel)
 
 ```sh
 arch=$(uname -m)
@@ -37,102 +42,76 @@ curl -fsSL "https://github.com/ParsifalC/agy-switcher/releases/latest/download/a
 mkdir -p ~/.local/bin && install -m 755 "/tmp/agy-switcher-macos-${arch}/agy-switcher" ~/.local/bin/agy-switcher
 ```
 
-> 若终端提示 `command not found`，将 `export PATH="$HOME/.local/bin:$PATH"` 加入 `~/.zshrc` 后重开终端即可。
+> Add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` if `~/.local/bin` is not in your `PATH`.
 
 ### Windows
 
-1. 下载最新版 **[agy-switcher-windows-x86_64.zip](https://github.com/ParsifalC/agy-switcher/releases/latest/download/agy-switcher-windows-x86_64.zip)**（或前往 [Releases](https://github.com/ParsifalC/agy-switcher/releases/latest) 查看全部包与校验文件）。
-2. 解压整个文件夹（保留同目录 DLL），在 PowerShell 中直接运行 `.\agy-switcher.exe`，或将该目录加入系统 `Path`。
+1. Download **[agy-switcher-windows-x86_64.zip](https://github.com/ParsifalC/agy-switcher/releases/latest/download/agy-switcher-windows-x86_64.zip)** (or browse [Releases](https://github.com/ParsifalC/agy-switcher/releases/latest) for archives and checksums).
+2. Extract the full folder (keep bundled DLLs next to `agy-switcher.exe`), run `.\agy-switcher.exe` in PowerShell, or add the folder to your user `Path`.
 
 ---
 
-## 30 秒上手
+## Quick Start (30 seconds)
 
 ```sh
-# 1. 在 Antigravity 登录第一个账号后，保存它
-agy-switcher save "个人"
+# 1. Sign in to your first account in Antigravity, then save it
+agy-switcher save "Personal"
 
-# 2. 添加第二个账号（自动保存当前账号 → 清空本机登录 → 打开登录页 → 登完自动保存）
-agy-switcher add "工作"
+# 2. Add a second account (saves current -> clears local login -> opens sign-in -> auto-saves)
+agy-switcher add "Work"
 
-# 3. 之后随时一键切换
-agy-switcher list            # 查看已保存账号与序号
-agy-switcher switch "个人"   # 按名称、序号（switch 1）或 UUID 切换
-agy-switcher back            # 一键切回上一个账号
+# 3. Switch anytime
+agy-switcher list              # Show saved accounts, active identity, and index numbers
+agy-switcher switch "Personal" # Switch by name, index (switch 1), or UUID
+agy-switcher back              # Switch back to the previous account
 ```
 
 > [!IMPORTANT]
-> 添加新账号时请**直接运行 `agy-switcher add`**，**不要在 Antigravity 里点击 Sign out**，否则客户端会通知服务端吊销第一个账号的 Refresh Token。
+> Use `agy-switcher add` instead of clicking **Sign out** in Antigravity, so the client does not instruct the server to revoke your first account's refresh token.
 
 ---
 
-## 常用命令
+## Commands
 
-| 命令 | 说明 |
+| Command | Description |
 | --- | --- |
-| `agy-switcher` / `list` | 列出已保存账号、当前登录账号及序号 |
-| `agy-switcher save [名称]` | 保存或更新当前已登录账号（省略名称会自动沿用或生成） |
-| `agy-switcher add [名称]` | 无损添加新账号并在登录完成后自动保存（支持 `Ctrl+C` 取消） |
-| `agy-switcher switch <名称\|序号\|UUID>` | 退出 Antigravity、切换到目标账号并重新启动 |
-| `agy-switcher rename <名称\|序号\|UUID> <新名称>` | 重命名已保存的账号 |
-| `agy-switcher remove <名称\|序号\|UUID>` | 从账号库移除已保存的账号（不影响当前登录；别名 `rm`） |
-| `agy-switcher export [--force] <文件> [账号...]` | 使用口令加密导出全部或指定账号到文件（支持跨设备迁移） |
-| `agy-switcher import [--replace] <文件>` | 从加密导出文件导入账号到本机账号库（默认跳过已有账号） |
-| `agy-switcher back` | 切回上一次切换前的账号（别名 `undo`） |
-| `agy-switcher recover` | 恢复意外中断的切换事务 |
+| `agy-switcher` / `list` | List saved accounts, active account, and recovery status |
+| `agy-switcher save [name]` | Save or refresh the currently signed-in account |
+| `agy-switcher add [name]` | Non-revoking flow to sign in and auto-save another account |
+| `agy-switcher switch <name\|index\|uuid>` | Stop Antigravity, restore target credentials, and relaunch |
+| `agy-switcher rename <name\|index\|uuid> <new-name>` | Rename a saved account |
+| `agy-switcher remove <name\|index\|uuid>` | Remove a saved account from the vault without signing out (alias: `rm`) |
+| `agy-switcher export [--force] <file> [account...]` | Export all or selected accounts to a passphrase-encrypted file |
+| `agy-switcher import [--replace] <file>` | Import accounts from an encrypted export file (skips existing identities by default) |
+| `agy-switcher back` | Restore the previous account before the last switch (alias: `undo`) |
+| `agy-switcher recover` | Recover from an interrupted switch transaction |
 
 ---
 
-## 进阶说明
+## Technical & Platform Details
 
 <details>
-<summary>使用细节与平台注意事项（Windows 后台模式 / 自定义路径 / 特殊名称）</summary>
+<summary>Storage, security, cross-device migration & building from source</summary>
 
-- **名称匹配优先级**：`switch`、`rename`、`remove`、`export` 依次匹配完整名称 → UUID → 从 1 开始的列表序号；名称含空格请加引号，以 `-` 开头请使用 `--`（如 `agy-switcher save -- "-工作"`）。
-- **跨设备迁移（`export` / `import`）**：导出文件采用 PBKDF2-HMAC-SHA256（600,000 次迭代）+ AES-256-GCM 口令加密（macOS 写入权限 `0600`），仅包含账号凭据不含本机回退状态，支持 macOS 与 Windows 互通。导入时默认跳过本机已存在的同身份账号（传 `--replace` 可覆盖凭据），新账号若与本机重名会自动附加序号；导入后运行 `agy-switcher switch <名称>` 即可直接使用。注意：多台设备共用同一 Refresh Token 时，切勿在任意一台的客户端里点击 `Sign out`，否则会导致服务端吊销该凭据。
-- **自定义安装路径（Windows）**：如 Antigravity 安装在非默认位置，可设置环境变量 `AGY_DESKTOP_PATH` 指向安装目录或 `Antigravity.exe`。
-- **Windows 后台运行**：若在 Antigravity 中开启了 `Run in background`，请先通过系统托盘菜单的 `Quit` 退出，再执行切换。
-- **macOS 签名说明**：Release 产物使用 ad-hoc 签名，未经过 Apple 公证；共享的 `gemini` / `antigravity` 凭据通过系统 `/usr/bin/security` 读写，避免与 Antigravity 争夺钥匙串权限导致重复弹窗。
-
-</details>
-
-<details>
-<summary>从源码构建、测试与打包</summary>
-
-需要 Swift 6 工具链（Windows 还需 Visual Studio 2022 C++ 构建工具和 Windows SDK）：
-
-```sh
-git clone https://github.com/ParsifalC/agy-switcher.git
-cd agy-switcher
-swift test
-swift build -c release
-```
-
-本地打包：
-
-```sh
-# macOS (arm64 / x86_64)
-bash scripts/package-macos.sh arm64
-
-# Windows (PowerShell)
-.\scripts\package-windows.ps1
-```
-
-</details>
-
-<details>
-<summary>存储位置、安全与中断恢复机制</summary>
-
-- **账号库位置**：macOS 保存在系统钥匙串 `com.parsifalc.agy-switcher` / `vault-v1`；Windows 使用当前用户 DPAPI 加密保存在 `%LOCALAPPDATA%\Agy Switcher\vault-v1.dpapi`。
-- **双存储同步**：每份快照完整记录 Antigravity 系统凭据（macOS 钥匙串 `gemini` / `antigravity`，Windows 凭据管理器 `gemini:antigravity`）与回退文件 `~/.gemini/jetski-standalone-oauth-token`。
-- **事务与回滚**：切换前会等待 Antigravity 及后台 `language_server` 完全退出，写入持久化恢复日志后再修改凭据；写入读回校验及启动核对均通过后才提交。任一步失败会自动回滚，极端中断可运行 `agy-switcher recover` 恢复。
+- **Vault storage**: macOS stores the account vault in Keychain (`com.parsifalc.agy-switcher` / `vault-v1`); Windows stores a per-user DPAPI-encrypted vault at `%LOCALAPPDATA%\Agy Switcher\vault-v1.dpapi`.
+- **Dual-store sync**: Each snapshot captures both Antigravity's OS credential store (macOS Keychain `gemini` / `antigravity`, Windows Credential Manager `gemini:antigravity`) and the fallback file `~/.gemini/jetski-standalone-oauth-token`.
+- **Recovery journal**: Before modifying credentials, `agy-switcher` waits for Antigravity and its background `language_server` to exit, persists a recovery journal, writes and reads back the target credentials, and verifies relaunch before committing. If anything fails, it automatically rolls back (or can be restored manually via `agy-switcher recover`).
+- **Cross-device migration (`export` / `import`)**: Encrypted with PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM (written with mode `0600` on macOS) and interoperable between macOS and Windows. Importing skips already-saved identities by default (`--replace` overwrites credentials) and disambiguates colliding names. Avoid clicking **Sign out** in Antigravity on any machine sharing a refresh token, as that revokes it server-side.
+- **Windows background mode & custom path**: If `Run in background` is enabled in Antigravity, quit from the tray menu before switching. Custom install locations can be set via `AGY_DESKTOP_PATH`.
+- **macOS signing note**: Release binaries are ad-hoc signed (not Apple notarized). Shared `gemini` / `antigravity` Keychain items are accessed via `/usr/bin/security` to avoid ACL conflicts with Antigravity Desktop.
+- **Build from source** (Swift 6; on Windows, Visual Studio 2022 C++ Build Tools + Windows SDK):
+  ```sh
+  git clone https://github.com/ParsifalC/agy-switcher.git
+  cd agy-switcher
+  swift test
+  swift build -c release
+  ```
 
 </details>
 
 ---
 
-## 许可证与致谢
+## License & Acknowledgments
 
-- **社区支持**：感谢 [LinuxDo](https://linux.do) 提供支持。
-- **开源协议**：基于 [MIT 许可证](LICENSE) 开源。
-- **参考与声明**：存储与恢复设计参考了 `shengyy/orbitswitch` 与 `ismaelsoilet/antigravity-account-switcher`，第三方许可与版权声明见 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)。
+- **Community Support**: Thanks to [LinuxDo](https://linux.do) for the support.
+- **License**: MIT License — see [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES). Storage and recovery design inspired by `shengyy/orbitswitch` and `ismaelsoilet/antigravity-account-switcher`.
