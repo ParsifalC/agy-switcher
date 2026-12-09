@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 420" width="820" height="420" role="img" aria-label="agy-switcher terminal workflow demo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#161b22"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+    <style>
+      .title { font: 500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #8b949e; }
+      .mono { font: 400 13.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; fill: #c9d1d9; }
+      .prompt { fill: #58a6ff; font-weight: 600; }
+      .cmd { fill: #f0f6fc; font-weight: 600; }
+      .arg { fill: #a5d6ff; }
+      .dim { fill: #8b949e; }
+      .ok { fill: #3fb950; font-weight: 600; }
+      .badge { fill: #3fb950; font-weight: 600; }
+      .warn { fill: #d29922; }
+      .pill { font: 600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #79c0ff; }
+
+      .step1 { opacity: 0; animation: show1 12s infinite; }
+      .step2 { opacity: 0; animation: show2 12s infinite; }
+      .step3 { opacity: 0; animation: show3 12s infinite; }
+      .step4 { opacity: 0; animation: show4 12s infinite; }
+      .step5 { opacity: 0; animation: show5 12s infinite; }
+      .step6 { opacity: 0; animation: show6 12s infinite; }
+      .cursor { animation: blink 1s step-end infinite; }
+
+      @keyframes show1 { 0%, 3% { opacity: 0; } 5%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes show2 { 0%, 10% { opacity: 0; } 12%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes show3 { 0%, 26% { opacity: 0; } 28%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes show4 { 0%, 36% { opacity: 0; } 38%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes show5 { 0%, 54% { opacity: 0; } 56%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes show6 { 0%, 64% { opacity: 0; } 66%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes blink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
+    </style>
+  </defs>
+
+  <!-- Window frame -->
+  <rect x="16" y="12" width="788" height="392" rx="12" fill="url(#bg)" stroke="#30363d" stroke-width="1.2" filter="url(#shadow)"/>
+
+  <!-- Title bar -->
+  <path d="M28 12 H792 A12 12 0 0 1 804 24 V46 H16 V24 A12 12 0 0 1 28 12 Z" fill="#1c2128"/>
+  <line x1="16" y1="46" x2="804" y2="46" stroke="#30363d" stroke-width="1"/>
+  <circle cx="38" cy="29" r="6" fill="#ff5f56"/>
+  <circle cx="58" cy="29" r="6" fill="#ffbd2e"/>
+  <circle cx="78" cy="29" r="6" fill="#27c93f"/>
+  <text x="410" y="33" text-anchor="middle" class="title">agy-switcher — macOS Keychain / Windows DPAPI (Zero Network)</text>
+
+  <!-- Top-right local badge -->
+  <rect x="650" y="19" width="138" height="20" rx="10" fill="#1f6feb" fill-opacity="0.18" stroke="#388bfd" stroke-opacity="0.45"/>
+  <text x="719" y="33" text-anchor="middle" class="pill">100% LOCAL · NO POOL</text>
+
+  <!-- Terminal body -->
+  <g transform="translate(36, 76)">
+    <!-- Step 1: list command -->
+    <g class="step1">
+      <text x="0" y="0" class="mono">
+        <tspan class="prompt">❯</tspan>
+        <tspan class="cmd"> agy-switcher</tspan>
+        <tspan class="arg"> list</tspan>
+      </text>
+    </g>
+
+    <!-- Step 2: list output -->
+    <g class="step2">
+      <text x="0" y="26" class="mono"><tspan class="dim">Active:</tspan> <tspan class="cmd">Personal</tspan></text>
+      <text x="0" y="50" class="mono">  1. <tspan class="cmd">Personal</tspan>  <tspan class="badge">[current]</tspan>  <tspan class="dim">UUID: 8F3A…10C2</tspan></text>
+      <text x="0" y="72" class="mono">  2. <tspan class="cmd">Work</tspan>                   <tspan class="dim">UUID: 4B91…7E5A</tspan></text>
+      <text x="0" y="96" class="mono dim">  Undo snapshot: none · Pending recovery: none</text>
+    </g>
+
+    <!-- Step 3: switch command -->
+    <g class="step3">
+      <text x="0" y="132" class="mono">
+        <tspan class="prompt">❯</tspan>
+        <tspan class="cmd"> agy-switcher</tspan>
+        <tspan class="arg"> switch "Work"</tspan>
+      </text>
+    </g>
+
+    <!-- Step 4: switch transactional steps -->
+    <g class="step4">
+      <text x="0" y="158" class="mono dim">  • Waiting for Antigravity Desktop &amp; language_server to exit...</text>
+      <text x="0" y="180" class="mono dim">  • Persisted recovery journal · Restoring Keychain &amp; token snapshot...</text>
+      <text x="0" y="202" class="mono dim">  • Readback verified · Relaunching Antigravity Desktop...</text>
+      <text x="0" y="226" class="mono"><tspan class="ok">✓ Switched to "Work"</tspan> <tspan class="dim">(previous token preserved · rollback ready)</tspan></text>
+    </g>
+
+    <!-- Step 5: back command -->
+    <g class="step5">
+      <text x="0" y="262" class="mono">
+        <tspan class="prompt">❯</tspan>
+        <tspan class="cmd"> agy-switcher</tspan>
+        <tspan class="arg"> back</tspan>
+      </text>
+    </g>
+
+    <!-- Step 6: back output & prompt cursor -->
+    <g class="step6">
+      <text x="0" y="288" class="mono"><tspan class="ok">✓ Restored previous account "Personal"</tspan></text>
+      <text x="0" y="314" class="mono"><tspan class="prompt">❯</tspan> <tspan class="cursor">▋</tspan></text>
+    </g>
+  </g>
+</svg>

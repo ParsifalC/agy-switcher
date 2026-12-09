@@ -12,6 +12,10 @@ Zero network calls · No proxy or account pool · Non-revoking onboarding · Tra
 
 English · [简体中文](README.zh-CN.md)
 
+<br />
+
+<img src="docs/demo.svg" alt="agy-switcher terminal workflow demo" width="760" />
+
 </div>
 
 ---
@@ -35,6 +39,14 @@ English · [简体中文](README.zh-CN.md)
 Requires **Antigravity Desktop 2.x** (macOS 13+ or Windows 10/11 x64).
 
 ### macOS (Apple Silicon & Intel)
+
+**Homebrew (recommended):**
+
+```sh
+brew install ParsifalC/tap/agy-switcher
+```
+
+**Or install the latest binary directly:**
 
 ```sh
 arch=$(uname -m)

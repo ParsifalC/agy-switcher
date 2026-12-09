@@ -12,6 +12,10 @@
 
 [English](README.md) · 简体中文
 
+<br />
+
+<img src="docs/demo.svg" alt="agy-switcher 终端切换演示" width="760" />
+
 </div>
 
 ---
@@ -35,6 +39,14 @@
 需要 **Antigravity Desktop 2.x**（macOS 13+ / Windows 10 & 11 x64）。
 
 ### macOS（自动适配 Apple Silicon / Intel）
+
+**Homebrew（推荐）：**
+
+```sh
+brew install ParsifalC/tap/agy-switcher
+```
+
+**或直接下载最新二进制包：**
 
 ```sh
 arch=$(uname -m)
