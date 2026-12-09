@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>agy-switcher — Pure-Local Account Switcher for Google Antigravity Desktop</title>
+  <meta name="description" content="Pure-local Swift CLI for switching Google Antigravity Desktop 2.x accounts on macOS and Windows. Zero network calls, no proxy or account pool, non-revoking onboarding, native Keychain/DPAPI vaults, and transactional rollback." />
+  <link rel="canonical" href="https://parsifalc.github.io/agy-switcher/" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+
+  <!-- Open Graph & Twitter Cards -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="agy-switcher — Pure-Local Antigravity Desktop Account Switcher" />
+  <meta property="og:description" content="Zero network calls · No proxy or account pool · Non-revoking onboarding · Native Keychain & DPAPI · Transactional rollback. macOS & Windows." />
+  <meta property="og:url" content="https://parsifalc.github.io/agy-switcher/" />
+  <meta property="og:image" content="https://parsifalc.github.io/agy-switcher/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="agy-switcher — Pure-Local Antigravity Desktop Account Switcher" />
+  <meta name="twitter:description" content="Switch Google Antigravity Desktop accounts on macOS & Windows with zero network calls, no proxy/pool, and automatic rollback." />
+  <meta name="twitter:image" content="https://parsifalc.github.io/agy-switcher/social-preview.png" />
+
+  <!-- Structured Data for Search Engines -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "agy-switcher",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "macOS 13+, Windows 10, Windows 11",
+    "softwareVersion": "0.4.1",
+    "license": "https://opensource.org/licenses/MIT",
+    "url": "https://parsifalc.github.io/agy-switcher/",
+    "codeRepository": "https://github.com/ParsifalC/agy-switcher",
+    "description": "Pure-local Swift CLI account switcher for Google Antigravity Desktop with zero network calls, non-revoking onboarding, native Keychain/DPAPI storage, transactional rollback, and encrypted cross-device export/import.",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #ffffff;
+      --bg-dark: #0d1117;
+      --surface-light: #f6f8fa;
+      --surface-dark: #161b22;
+      --border-light: #d0d7de;
+      --border-dark: #30363d;
+      --text-light: #1f2328;
+      --text-dark: #e6edf3;
+      --muted-light: #59636e;
+      --muted-dark: #8b949e;
+      --brand-light: #0969da;
+      --brand-dark: #58a6ff;
+      --ok-light: #1a7f37;
+      --ok-dark: #3fb950;
+
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --border: var(--border-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --brand: var(--brand-light);
+      --ok: var(--ok-light);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --border: var(--border-dark);
+        --text: var(--text-dark);
+        --muted: var(--muted-dark);
+        --brand: var(--brand-dark);
+        --ok: var(--ok-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --brand: light-dark(var(--brand-light), var(--brand-dark));
+        --ok: light-dark(var(--ok-light), var(--ok-dark));
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 40px 20px 72px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 44px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 1.15rem;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .nav {
+      display: flex;
+      gap: 18px;
+      align-items: center;
+      font-size: 0.95rem;
+    }
+    .nav a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .nav a:hover { color: var(--brand); }
+    .hero {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+    .pills {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .pill {
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+    }
+    .pill.safe {
+      color: var(--ok);
+      border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+    }
+    h1 {
+      font-size: clamp(2rem, 4.5vw, 3rem);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      margin: 0 0 16px;
+    }
+    .lead {
+      font-size: 1.1rem;
+      color: var(--muted);
+      max-width: 680px;
+      margin: 0 auto 28px;
+    }
+    .cta-row {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 36px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .btn.primary {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #ffffff;
+    }
+    .demo-img {
+      width: 100%;
+      max-width: 780px;
+      height: auto;
+      border-radius: 12px;
+    }
+    h2 {
+      font-size: 1.45rem;
+      margin: 44px 0 16px;
+      letter-spacing: -0.02em;
+    }
+    .install-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .card h3 {
+      margin: 0 0 10px;
+      font-size: 1.05rem;
+    }
+    .copyable {
+      position: relative;
+      display: flex;
+      align-items: start;
+      gap: 8px;
+    }
+    pre {
+      margin: 0;
+      flex: 1;
+      overflow-x: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+    .copy {
+      position: relative;
+      flex: none;
+    }
+    .copy-button {
+      min-inline-size: 36px;
+      min-block-size: 36px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-button:hover { border-color: var(--brand); color: var(--brand); }
+    .copy-button[data-copied] { border-color: var(--ok); color: var(--ok); }
+    .tip {
+      position: absolute;
+      inset-block-end: calc(100% + 6px);
+      inset-inline-end: 0;
+      white-space: nowrap;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--text);
+      color: var(--bg);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease;
+    }
+    .copy-button[data-copied] + .tip,
+    .copy-button[data-failed] + .tip { opacity: 1; }
+    @media (prefers-reduced-motion: reduce) {
+      .tip { transition: none; }
+    }
+    .features {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .features p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+    .boundary {
+      border-left: 4px solid var(--ok);
+      background: var(--surface);
+      padding: 16px 20px;
+      border-radius: 0 12px 12px 0;
+      margin: 32px 0;
+    }
+    footer {
+      margin-top: 56px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    footer a { color: var(--brand); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./">
+        <img src="icon.svg" alt="" width="32" height="32" />
+        <span>agy-switcher</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#install">Install</a>
+        <a href="#features">Features</a>
+        <a href="https://github.com/ParsifalC/agy-switcher/blob/main/README.zh-CN.md">简体中文</a>
+        <a href="https://github.com/ParsifalC/agy-switcher">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="pills">
+          <span class="pill safe">Zero Network · No Proxy · No Account Pool</span>
+          <span class="pill">macOS 13+ &amp; Windows 10/11</span>
+          <span class="pill">Swift 6 · MIT License</span>
+        </div>
+        <h1>Switch Google Antigravity Accounts Safely in One Command</h1>
+        <p class="lead">
+          A pure-local, zero-network CLI for Google Antigravity Desktop 2.x. Keep your personal and work accounts signed in without revoking refresh tokens, triggering macOS Keychain prompt spam, or risking third-party proxies.
+        </p>
+        <div class="cta-row">
+          <a class="btn primary" href="https://github.com/ParsifalC/agy-switcher">Star on GitHub</a>
+          <a class="btn" href="https://github.com/ParsifalC/agy-switcher/releases/latest">Download v0.4.1</a>
+        </div>
+        <img class="demo-img" src="demo.svg" alt="agy-switcher terminal workflow demo showing list, switch, and back commands" width="780" height="400" />
+      </section>
+
+      <div class="boundary">
+        <strong>Local-only security boundary:</strong> <code>agy-switcher</code> makes zero outbound network requests, runs no proxy or account pool, and never extracts or redistributes tokens. Credentials stay encrypted on your machine via native macOS Keychain or Windows DPAPI.
+      </div>
+
+      <section id="install">
+        <h2>Quick Install</h2>
+        <div class="install-grid">
+          <div class="card">
+            <h3>macOS (Homebrew — Apple Silicon &amp; Intel)</h3>
+            <div class="copyable">
+              <pre tabindex="0"><code id="cmd-brew">brew install ParsifalC/tap/agy-switcher</code></pre>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="cmd-brew" aria-label="Copy macOS Homebrew install command">Copy</button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Windows x64 (Scoop)</h3>
+            <div class="copyable">
+              <pre tabindex="0"><code id="cmd-scoop">scoop bucket add parsifalc https://github.com/ParsifalC/scoop-bucket
+scoop install parsifalc/agy-switcher</code></pre>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="cmd-scoop" aria-label="Copy Windows Scoop install commands">Copy</button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features">
+        <h2>Why Developers Use agy-switcher</h2>
+        <div class="features">
+          <div class="card">
+            <h3>Non-revoking onboarding</h3>
+            <p><code>agy-switcher add</code> clears only local credentials instead of clicking Sign out, so your previous account's refresh token is never revoked server-side.</p>
+          </div>
+          <div class="card">
+            <h3>No macOS Keychain prompt spam</h3>
+            <p>Accesses shared Keychain items via <code>/usr/bin/security</code> so ACLs stay aligned with Antigravity Desktop.</p>
+          </div>
+          <div class="card">
+            <h3>Transactional safety &amp; rollback</h3>
+            <p>Detects blocking processes, waits for <code>language_server</code> to exit, journals state, verifies readback &amp; relaunch, and rolls back automatically on failure.</p>
+          </div>
+          <div class="card">
+            <h3>Encrypted cross-device migration</h3>
+            <p><code>export</code> and <code>import</code> accounts between macOS and Windows using PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>Open-source under the MIT License · Built by <a href="https://github.com/ParsifalC">ParsifalC</a></span>
+      <span><a href="https://github.com/ParsifalC/agy-switcher">Repository</a> · <a href="https://github.com/ParsifalC/agy-switcher/releases">Releases</a> · <a href="https://github.com/ParsifalC/agy-switcher/issues">Issues</a></span>
+    </footer>
+  </div>
+
+  <script>
+    const timers = new WeakMap();
+    let lastMessage = '';
+
+    function report(button, ok) {
+      const tip = button.nextElementSibling;
+      clearTimeout(timers.get(button));
+      button.removeAttribute('data-copied');
+      button.removeAttribute('data-failed');
+      let message = ok ? 'Copied' : 'Copy failed';
+      if (message === lastMessage) message += '\u00A0';
+      lastMessage = message;
+      tip.textContent = '';
+      void button.offsetWidth;
+      button.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+      requestAnimationFrame(() => { tip.textContent = message; });
+      timers.set(button, setTimeout(() => {
+        button.removeAttribute('data-copied');
+        button.removeAttribute('data-failed');
+        tip.textContent = '';
+      }, 2000));
+    }
+
+    async function copy(button, target) {
+      const text = target.innerText.trim();
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        report(button, true);
+      } catch {
+        report(button, false);
+      }
+    }
+
+    if ('CommandEvent' in window) {
+      document.addEventListener('command', (event) => {
+        if (event.command === '--copy') copy(event.source, event.target);
+      }, true);
+    } else {
+      document.addEventListener('click', (event) => {
+        if (event.defaultPrevented) return;
+        const button = event.target.closest('button[command="--copy"]');
+        if (!button) return;
+        const target = document.getElementById(button.getAttribute('commandfor'));
+        if (target) copy(button, target);
+      });
+    }
+  </script>
+</body>
+</html>

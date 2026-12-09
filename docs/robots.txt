@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://parsifalc.github.io/agy-switcher/sitemap.xml
