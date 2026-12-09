@@ -58,6 +58,15 @@ mkdir -p ~/.local/bin && install -m 755 "/tmp/agy-switcher-macos-${arch}/agy-swi
 
 ### Windows
 
+**Scoop (recommended):**
+
+```powershell
+scoop bucket add parsifalc https://github.com/ParsifalC/scoop-bucket
+scoop install parsifalc/agy-switcher
+```
+
+**Or download the zip archive directly:**
+
 1. Download **[agy-switcher-windows-x86_64.zip](https://github.com/ParsifalC/agy-switcher/releases/latest/download/agy-switcher-windows-x86_64.zip)** (or browse [Releases](https://github.com/ParsifalC/agy-switcher/releases/latest) for archives and checksums).
 2. Extract the full folder (keep bundled DLLs next to `agy-switcher.exe`), run `.\agy-switcher.exe` in PowerShell, or add the folder to your user `Path`.
 

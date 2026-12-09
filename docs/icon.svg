@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="agy-switcher icon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1f6feb"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <linearGradient id="arrow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#79c0ff"/>
+      <stop offset="100%" stop-color="#3fb950"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bg)" stroke="#388bfd" stroke-opacity="0.45" stroke-width="2"/>
+  <!-- Top right-pointing swap arrow -->
+  <path d="M32 48 H84 L72 36" fill="none" stroke="url(#arrow)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Bottom left-pointing swap arrow -->
+  <path d="M96 80 H44 L56 92" fill="none" stroke="#f0f6fc" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Local lock indicator dot -->
+  <circle cx="96" cy="48" r="6" fill="#3fb950"/>
+</svg>
