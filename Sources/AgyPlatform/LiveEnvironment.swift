@@ -7,6 +7,13 @@ import Darwin
 import AgyCore
 
 public enum LiveEnvironment {
+    public static func configureConsole() {
+        #if os(Windows)
+        _ = SetConsoleOutputCP(UINT(CP_UTF8))
+        _ = SetConsoleCP(UINT(CP_UTF8))
+        #endif
+    }
+
     public static func makeEngine(
         onProgress: (@Sendable (String) -> Void)? = nil
     ) throws -> SwitcherEngine {

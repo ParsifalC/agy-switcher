@@ -78,6 +78,15 @@ final class WindowsDesktopLifecycleTests: XCTestCase {
         XCTAssertFalse(WindowsDesktopPaths.isCLI(#"C:\bin\agy-switcher.exe"#))
     }
 
+    func testInaccessibleProcessOnlyFailsForUnknownOrAntigravityWriterNames() {
+        for name in [nil, "", "   ", "Antigravity.exe", "antigravity.exe", "language_server.exe", "AGY.EXE", "agy"] {
+            XCTAssertTrue(WindowsDesktopPaths.shouldFailOnInaccessibleProcess(name: name), "\(String(describing: name))")
+        }
+        for name in ["powershell.exe", "Taskmgr.exe", "Code.exe", "MsMpEng.exe", "agy-switcher.exe"] {
+            XCTAssertFalse(WindowsDesktopPaths.shouldFailOnInaccessibleProcess(name: name), name)
+        }
+    }
+
     func testVersionReadsRootPackageAtArchiveOffsetAndRereadsAfterUpdate() throws {
         let fixture = try WindowsDesktopFixture()
         try fixture.writeArchive(version: "2.35.2")

@@ -241,6 +241,10 @@ private struct WindowsCredentialFile {
 
 let windowsStorageFailure = SwitcherError.message("无法安全访问 Windows 本地凭据文件。请检查当前用户目录的权限、文件类型和磁盘状态。")
 
+private func windowsStorageFailure(_ detail: String) -> SwitcherError {
+    .message("无法安全访问 Windows 本地凭据文件（\(detail)）。请检查当前用户目录的权限、文件类型和磁盘状态。")
+}
+
 /// Pins every directory component so renames and reparse-point substitution fail.
 /// FileLock retains this object for the entire duration of the operation.
 final class WindowsPrivateDirectory {
@@ -288,8 +292,8 @@ final class WindowsPrivateDirectory {
                   info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0,
                   info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) == 0 else { throw windowsStorageFailure }
         }
-        guard let last = result.handles.last else { throw windowsStorageFailure }
-        try security.validate(last)
+        guard let last = result.handles.last else { throw windowsStorageFailure("目录句柄为空") }
+        try security.validate(last, isDirectory: true, path: path)
         return result
     }
 
@@ -310,8 +314,8 @@ final class WindowsPrivateDirectory {
             var info = BY_HANDLE_FILE_INFORMATION()
             guard GetFileInformationByHandle(handle, &info), GetFileType(handle) == FILE_TYPE_DISK,
                   info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE) == 0,
-                  info.nNumberOfLinks == 1 else { throw windowsStorageFailure }
-            try security.validate(handle)
+                  info.nNumberOfLinks == 1 else { throw windowsStorageFailure("不支持符号链接、硬链接或非常规文件：\(name)") }
+            try security.validate(handle, isDirectory: false, path: name)
             return handle
         } catch {
             CloseHandle(handle)
@@ -421,30 +425,45 @@ private final class WindowsFileSecurity {
         return try body(&attributes)
     }
 
-    func validate(_ handle: HANDLE) throws {
+    func validate(_ handle: HANDLE, isDirectory: Bool, path: String) throws {
         var owner: PSID?
         var dacl: PACL?
         var descriptor: PSECURITY_DESCRIPTOR?
         let status = GetSecurityInfo(handle, SE_FILE_OBJECT, DWORD(OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION),
                                      &owner, nil, &dacl, nil, &descriptor)
-        guard status == ERROR_SUCCESS, let descriptor else { throw windowsStorageFailure }
+        guard status == ERROR_SUCCESS, let descriptor else { throw windowsStorageFailure("读取 ACL 失败：\(path)，错误码 \(status)") }
         defer { LocalFree(descriptor) }
         // Elevated applications can create user-profile files owned by Administrators.
         // The DACL must still limit access to this user and trusted system principals.
         guard let owner, let dacl,
               EqualSid(owner, userSID) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid) ||
-              IsWellKnownSid(owner, WinLocalSystemSid) else { throw windowsStorageFailure }
+              IsWellKnownSid(owner, WinLocalSystemSid) else { throw windowsStorageFailure("所有者异常：\(path)") }
+        // FILE_WRITE_DATA (0x2) | FILE_APPEND_DATA (0x4) | FILE_WRITE_EA (0x10)
+        // | FILE_DELETE_CHILD (0x40) | FILE_WRITE_ATTRIBUTES (0x100) plus standard write/admin bits.
+        let directoryWriteMask: DWORD = 0x0156
+            | DWORD(DELETE) | DWORD(WRITE_DAC) | DWORD(WRITE_OWNER)
+            | DWORD(GENERIC_WRITE) | DWORD(GENERIC_ALL)
         for index in 0..<dacl.pointee.AceCount {
             var rawACE: LPVOID?
-            guard GetAce(dacl, DWORD(index), &rawACE), let rawACE else { throw windowsStorageFailure }
+            guard GetAce(dacl, DWORD(index), &rawACE), let rawACE else { throw windowsStorageFailure("读取 ACE 失败：\(path)") }
             let header = rawACE.load(as: ACE_HEADER.self)
             if header.AceFlags & BYTE(INHERIT_ONLY_ACE) != 0 || header.AceType == BYTE(ACCESS_DENIED_ACE_TYPE) { continue }
             guard header.AceType == BYTE(ACCESS_ALLOWED_ACE_TYPE),
-                  let offset = MemoryLayout<ACCESS_ALLOWED_ACE>.offset(of: \.SidStart) else { throw windowsStorageFailure }
-            let sid = rawACE.advanced(by: offset)
-            guard EqualSid(sid, userSID) || IsWellKnownSid(sid, WinLocalSystemSid) || IsWellKnownSid(sid, WinBuiltinAdministratorsSid) else {
-                throw windowsStorageFailure
+                  let offset = MemoryLayout<ACCESS_ALLOWED_ACE>.offset(of: \.SidStart) else {
+                throw windowsStorageFailure("不支持的 ACE 类型：\(path)")
             }
+            let ace = rawACE.load(as: ACCESS_ALLOWED_ACE.self)
+            let sid = rawACE.advanced(by: offset)
+            if EqualSid(sid, userSID) || IsWellKnownSid(sid, WinLocalSystemSid) || IsWellKnownSid(sid, WinBuiltinAdministratorsSid) {
+                continue
+            }
+            // Existing external directories (such as ~/.gemini created by Antigravity)
+            // may inherit read-only directory entries on domain/custom Windows profiles.
+            // Never permit non-owner write permissions on directories or any non-owner access on files.
+            if isDirectory, (ace.Mask & directoryWriteMask) == 0 {
+                continue
+            }
+            throw windowsStorageFailure("权限过于宽松：\(path)")
         }
     }
 }

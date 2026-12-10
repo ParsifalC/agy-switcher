@@ -5,6 +5,7 @@ import AgyPlatform
 @main
 struct AgySwitcherCLI {
     static func main() async {
+        LiveEnvironment.configureConsole()
         do {
             // Help and every syntactic validation finish before the live environment is created.
             let command = try CLICommand.parse(Array(CommandLine.arguments.dropFirst()))

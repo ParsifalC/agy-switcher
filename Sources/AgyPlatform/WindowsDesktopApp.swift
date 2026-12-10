@@ -28,7 +28,19 @@ public final class DesktopApp: AppLifecycle {
     public static func installationCandidates(
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> [URL] {
-        WindowsDesktopPaths.candidatePaths(environment: environment).map {
+        var paths = WindowsDesktopPaths.candidatePaths(environment: environment)
+        let hasOverride = environment.first { $0.key.uppercased() == "AGY_DESKTOP_PATH" }?.value
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        if !hasOverride, let running = try? WindowsDesktopNative.processes() {
+            var seen = Set(paths.map(WindowsDesktopPaths.normalized))
+            for process in running where WindowsDesktopPaths.filename(process.path) == "antigravity.exe" {
+                let dir = URL(fileURLWithPath: process.path).deletingLastPathComponent().path
+                if seen.insert(WindowsDesktopPaths.normalized(dir)).inserted {
+                    paths.append(dir)
+                }
+            }
+        }
+        return paths.map {
             WindowsDesktopInstallation.rootURL(URL(fileURLWithPath: $0))
         }
     }
@@ -290,10 +302,11 @@ enum WindowsDesktopNative {
             let entry = buffer.advanced(by: index * stride)
             let pid = entry.load(fromByteOffset: 4, as: DWORD.self)
             if pid == 0 { continue }
+            let processName = entry.load(fromByteOffset: 8, as: UnsafePointer<WCHAR>?.self)
+                .map { String(decodingCString: $0, as: UTF16.self) }
             let sid = entry.load(fromByteOffset: 8 + pointerSize, as: UnsafeMutableRawPointer?.self)
             guard let sid, IsValidSid(sid) else {
-                let name = entry.load(fromByteOffset: 8, as: UnsafePointer<WCHAR>?.self)
-                if let name, WindowsDesktopPaths.isWriterName(String(decodingCString: name, as: UTF16.self)) {
+                if let processName, WindowsDesktopPaths.isWriterName(processName) {
                     throw scanFailure
                 }
                 continue
@@ -302,7 +315,12 @@ enum WindowsDesktopNative {
             guard sameOwner else { continue }
             let access = DWORD(PROCESS_QUERY_LIMITED_INFORMATION) | DWORD(SYNCHRONIZE)
             guard let handle = OpenProcess(access, false, pid) else {
-                if GetLastError() == DWORD(ERROR_INVALID_PARAMETER) { continue }
+                let error = GetLastError()
+                if error == DWORD(ERROR_INVALID_PARAMETER) { continue }
+                if error == DWORD(ERROR_ACCESS_DENIED),
+                   !WindowsDesktopPaths.shouldFailOnInaccessibleProcess(name: processName) {
+                    continue
+                }
                 throw scanFailure
             }
             var keepHandle = false
@@ -312,7 +330,13 @@ enum WindowsDesktopNative {
                 guard try userSID(of: handle) == owner else { continue }
                 var path = [WCHAR](repeating: 0, count: 32_768)
                 var length = DWORD(path.count)
-                guard QueryFullProcessImageNameW(handle, 0, &path, &length), length > 0 else { throw scanFailure }
+                guard QueryFullProcessImageNameW(handle, 0, &path, &length), length > 0 else {
+                    if GetLastError() == DWORD(ERROR_ACCESS_DENIED),
+                       !WindowsDesktopPaths.shouldFailOnInaccessibleProcess(name: processName) {
+                        continue
+                    }
+                    throw scanFailure
+                }
                 let executable = String(decoding: path.prefix(Int(length)), as: UTF16.self)
                 let canonical = URL(fileURLWithPath: executable).resolvingSymlinksInPath().path
                 let state = WaitForSingleObject(handle, 0)
@@ -324,6 +348,10 @@ enum WindowsDesktopNative {
                 if pid == GetCurrentProcessId() { foundSelf = true }
             } catch {
                 if WaitForSingleObject(handle, 0) == DWORD(WAIT_OBJECT_0) { continue }
+                if !WindowsDesktopPaths.shouldFailOnInaccessibleProcess(name: processName),
+                   GetLastError() == DWORD(ERROR_ACCESS_DENIED) {
+                    continue
+                }
                 throw scanFailure
             }
         }
@@ -443,6 +471,12 @@ enum WindowsDesktopPaths {
     static func isCLI(_ path: String) -> Bool { ["agy", "agy.exe"].contains(filename(path)) }
     static func isWriterName(_ path: String) -> Bool {
         isCLI(path) || ["antigravity.exe", "language_server.exe"].contains(filename(path))
+    }
+    static func shouldFailOnInaccessibleProcess(name: String?) -> Bool {
+        guard let name else { return true }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        return isWriterName(trimmed)
     }
     static func isWithin(_ path: String, root: String) -> Bool {
         let root = normalized(root)
