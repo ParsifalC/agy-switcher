@@ -118,7 +118,7 @@ agy-switcher back            # 一键切回上一个账号
 - **跨设备迁移（`export` / `import`）**：导出文件采用 PBKDF2-HMAC-SHA256（600,000 次迭代）+ AES-256-GCM 口令加密（macOS 写入权限 `0600`），仅包含账号凭据不含本机回退状态，支持 macOS 与 Windows 互通。导入时默认跳过本机已存在的同身份账号（传 `--replace` 可覆盖凭据），新账号若与本机重名会自动附加序号；导入后运行 `agy-switcher switch <名称>` 即可直接使用。注意：多台设备共用同一 Refresh Token 时，切勿在任意一台的客户端里点击 `Sign out`，否则会导致服务端吊销该凭据。
 - **自定义安装路径（Windows）**：如 Antigravity 安装在非默认位置，可设置环境变量 `AGY_DESKTOP_PATH` 指向安装目录或 `Antigravity.exe`。
 - **Windows 后台运行**：若在 Antigravity 中开启了 `Run in background`，请先通过系统托盘菜单的 `Quit` 退出，再执行切换。
-- **macOS 签名说明**：Release 产物使用 ad-hoc 签名，未经过 Apple 公证；共享的 `gemini` / `antigravity` 凭据通过系统 `/usr/bin/security` 读写，避免与 Antigravity 争夺钥匙串权限导致重复弹窗。
+- **macOS 签名说明**：Release 产物使用 ad-hoc 签名，未经过 Apple 公证；共享的 `gemini` / `antigravity` 与 `gemini` / `antigravity-unified` 凭据通过系统 `/usr/bin/security` 读写，避免与 Antigravity 争夺钥匙串权限导致重复弹窗。
 
 </details>
 
@@ -150,7 +150,7 @@ bash scripts/package-macos.sh arm64
 <summary>存储位置、安全与中断恢复机制</summary>
 
 - **账号库位置**：macOS 保存在系统钥匙串 `com.parsifalc.agy-switcher` / `vault-v1`；Windows 使用当前用户 DPAPI 加密保存在 `%LOCALAPPDATA%\Agy Switcher\vault-v1.dpapi`。
-- **双存储同步**：每份快照完整记录 Antigravity 系统凭据（macOS 钥匙串 `gemini` / `antigravity`，Windows 凭据管理器 `gemini:antigravity`）与回退文件 `~/.gemini/jetski-standalone-oauth-token`。
+- **多存储同步（兼容旧版与 Unified Session）**：每份快照完整记录 Antigravity 旧版凭据（macOS 钥匙串 `gemini` / `antigravity`、Windows 凭据管理器 `gemini:antigravity`、回退文件 `~/.gemini/jetski-standalone-oauth-token`）以及 Desktop 2.43+ Unified Session 凭据（`gemini` / `antigravity-unified`、`gemini:antigravity-unified`、回退文件 `~/.gemini/jetski-standalone-oauth-token-unified` 与会话标记 `~/.gemini/antigravity-unified-session`）。
 - **事务与回滚**：切换前会等待 Antigravity 及后台 `language_server` 完全退出，写入持久化恢复日志后再修改凭据；写入读回校验及启动核对均通过后才提交。任一步失败会自动回滚，极端中断可运行 `agy-switcher recover` 恢复。
 
 </details>

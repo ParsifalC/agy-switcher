@@ -34,7 +34,10 @@ public enum LiveEnvironment {
         let directory = URL(fileURLWithPath: localPath).appendingPathComponent("Agy Switcher")
         let credentials = DesktopCredentials(
             keychain: WindowsCredentialItem(service: "gemini", account: "antigravity"),
-            fallback: FallbackCredentialFile(url: home.appendingPathComponent(".gemini/jetski-standalone-oauth-token")))
+            fallback: FallbackCredentialFile(url: home.appendingPathComponent(".gemini/jetski-standalone-oauth-token")),
+            unifiedKeychain: WindowsCredentialItem(service: "gemini", account: "antigravity-unified"),
+            unifiedFallback: FallbackCredentialFile(url: home.appendingPathComponent(".gemini/jetski-standalone-oauth-token-unified")),
+            unifiedSession: FallbackCredentialFile(url: home.appendingPathComponent(".gemini/antigravity-unified-session")))
         return SwitcherEngine(credentials: credentials,
                               storage: KeychainVault(item: DPAPICredentialFile(url: directory.appendingPathComponent("vault-v1.dpapi"))),
                               app: app, lock: FileLock(directory: directory))
@@ -48,7 +51,10 @@ public enum LiveEnvironment {
         }
         let credentials = DesktopCredentials(
             keychain: SystemKeychainItem(service: "gemini", account: "antigravity"),
-            fallback: FallbackCredentialFile(url: home.appendingPathComponent(".gemini/jetski-standalone-oauth-token")))
+            fallback: FallbackCredentialFile(url: home.appendingPathComponent(".gemini/jetski-standalone-oauth-token")),
+            unifiedKeychain: SystemKeychainItem(service: "gemini", account: "antigravity-unified"),
+            unifiedFallback: FallbackCredentialFile(url: home.appendingPathComponent(".gemini/jetski-standalone-oauth-token-unified")),
+            unifiedSession: FallbackCredentialFile(url: home.appendingPathComponent(".gemini/antigravity-unified-session")))
         return SwitcherEngine(credentials: credentials,
                               storage: KeychainVault(), app: app,
                               lock: FileLock(directory: home.appendingPathComponent("Library/Application Support/Agy Switcher")))

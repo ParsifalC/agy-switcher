@@ -115,11 +115,11 @@ agy-switcher back              # Switch back to the previous account
 <summary>Storage, security, cross-device migration & building from source</summary>
 
 - **Vault storage**: macOS stores the account vault in Keychain (`com.parsifalc.agy-switcher` / `vault-v1`); Windows stores a per-user DPAPI-encrypted vault at `%LOCALAPPDATA%\Agy Switcher\vault-v1.dpapi`.
-- **Dual-store sync**: Each snapshot captures both Antigravity's OS credential store (macOS Keychain `gemini` / `antigravity`, Windows Credential Manager `gemini:antigravity`) and the fallback file `~/.gemini/jetski-standalone-oauth-token`.
+- **Multi-store sync (Legacy & Unified Session)**: Each snapshot captures both Antigravity's legacy stores (macOS Keychain `gemini` / `antigravity`, Windows Credential Manager `gemini:antigravity`, fallback `~/.gemini/jetski-standalone-oauth-token`) and Unified Session stores (Desktop 2.43+: `gemini` / `antigravity-unified`, `gemini:antigravity-unified`, fallback `~/.gemini/jetski-standalone-oauth-token-unified`, and marker `~/.gemini/antigravity-unified-session`).
 - **Recovery journal**: Before modifying credentials, `agy-switcher` waits for Antigravity and its background `language_server` to exit, persists a recovery journal, writes and reads back the target credentials, and verifies relaunch before committing. If anything fails, it automatically rolls back (or can be restored manually via `agy-switcher recover`).
 - **Cross-device migration (`export` / `import`)**: Encrypted with PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM (written with mode `0600` on macOS) and interoperable between macOS and Windows. Importing skips already-saved identities by default (`--replace` overwrites credentials) and disambiguates colliding names. Avoid clicking **Sign out** in Antigravity on any machine sharing a refresh token, as that revokes it server-side.
 - **Windows background mode & custom path**: If `Run in background` is enabled in Antigravity, quit from the tray menu before switching. Custom install locations can be set via `AGY_DESKTOP_PATH`.
-- **macOS signing note**: Release binaries are ad-hoc signed (not Apple notarized). Shared `gemini` / `antigravity` Keychain items are accessed via `/usr/bin/security` to avoid ACL conflicts with Antigravity Desktop.
+- **macOS signing note**: Release binaries are ad-hoc signed (not Apple notarized). Shared `gemini` / `antigravity` and `gemini` / `antigravity-unified` Keychain items are accessed via `/usr/bin/security` to avoid ACL conflicts with Antigravity Desktop.
 - **Build from source** (Swift 6; on Windows, Visual Studio 2022 C++ Build Tools + Windows SDK):
   ```sh
   git clone https://github.com/ParsifalC/agy-switcher.git

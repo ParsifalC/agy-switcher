@@ -185,4 +185,210 @@ final class PlatformCredentialTests: XCTestCase {
         try oversized.write(to: file.url)
         XCTAssertThrowsError(try file.read())
     }
+
+    func testUnifiedAndLegacyDesktopCredentialsRoundTripAndClearAllFiveStores() throws {
+        let legacyKeychain = MemoryCredentials(nil, trace: Trace())
+        let unifiedKeychain = MemoryCredentials(nil, trace: Trace())
+        let unifiedFallback = FallbackCredentialFile(url: directory.appendingPathComponent(".gemini/jetski-standalone-oauth-token-unified"))
+        let unifiedSession = FallbackCredentialFile(url: directory.appendingPathComponent(".gemini/antigravity-unified-session"))
+        let store = DesktopCredentials(
+            keychain: legacyKeychain,
+            fallback: file,
+            unifiedKeychain: unifiedKeychain,
+            unifiedFallback: unifiedFallback,
+            unifiedSession: unifiedSession
+        )
+
+        let unifiedAlpha = Fixtures.wrapped(Data(#"{"token":{"access_token":"ua","refresh_token":"ura"},"auth_method":"consumer","unified":true,"id_token_email":"alpha@example.test"}"#.utf8))
+        let unifiedSnapshot = try XCTUnwrap(CredentialSnapshot(
+            keychain: nil,
+            fallback: nil,
+            unifiedKeychain: unifiedAlpha,
+            unifiedFallback: nil,
+            unifiedSession: Data()
+        ).encoded())
+
+        // Write unified -> clears legacy, writes unified keychain + 0-byte marker file.
+        try store.write(unifiedSnapshot)
+        XCTAssertEqual(try store.read(), unifiedSnapshot)
+        XCTAssertNil(legacyKeychain.value)
+        XCTAssertNil(try file.read())
+        XCTAssertEqual(unifiedKeychain.value, unifiedAlpha)
+        XCTAssertNil(try unifiedFallback.read())
+        XCTAssertEqual(try unifiedSession.read(), Data())
+        #if os(macOS)
+        let permissions = try FileManager.default.attributesOfItem(atPath: unifiedSession.url.path)[.posixPermissions] as? NSNumber
+        XCTAssertEqual(permissions?.intValue, 0o600)
+        #endif
+
+        // Write legacy -> deletes unified keychain, unified fallback, and marker file.
+        try store.write(Fixtures.beta)
+        XCTAssertEqual(try store.read(), Fixtures.beta)
+        XCTAssertEqual(legacyKeychain.value, Fixtures.beta)
+        XCTAssertEqual(try file.read(), Fixtures.beta)
+        XCTAssertNil(unifiedKeychain.value)
+        XCTAssertNil(try unifiedFallback.read())
+        XCTAssertNil(try unifiedSession.read())
+
+        // Write nil -> clears all five stores.
+        try store.write(nil)
+        XCTAssertNil(try store.read())
+        XCTAssertNil(legacyKeychain.value)
+        XCTAssertNil(try file.read())
+        XCTAssertNil(unifiedKeychain.value)
+        XCTAssertNil(try unifiedFallback.read())
+        XCTAssertNil(try unifiedSession.read())
+
+        // A 2-store legacy-only instance must refuse writing unified snapshots instead of dropping fields.
+        let legacyOnly = DesktopCredentials(keychain: legacyKeychain, fallback: file)
+        XCTAssertThrowsError(try legacyOnly.write(unifiedSnapshot))
+        XCTAssertNil(legacyKeychain.value)
+    }
+
+    func testUnifiedEngineHandlesLegacyMigrationSwitchUndoAndPartialAddPolling() async throws {
+        let trace = Trace()
+        let unifiedAlpha = Fixtures.wrapped(Data(#"{"token":{"access_token":"ua","refresh_token":"ura"},"auth_method":"consumer","unified":true,"id_token_email":"alpha@example.test","writer_id":"w1"}"#.utf8))
+        let unifiedGamma = Fixtures.wrapped(Data(#"{"token":{"access_token":"ug","refresh_token":"urg"},"auth_method":"consumer","unified":true,"id_token_email":"gamma@example.test","writer_id":"w2"}"#.utf8))
+
+        // Start with active Unified Alpha AND stale legacy Beta left behind on disk.
+        let legacyKeychain = MemoryCredentials(Fixtures.beta, trace: trace)
+        let unifiedKeychain = MemoryCredentials(unifiedAlpha, trace: trace)
+        let unifiedFallback = FallbackCredentialFile(url: directory.appendingPathComponent(".gemini/jetski-standalone-oauth-token-unified"))
+        let unifiedSession = FallbackCredentialFile(url: directory.appendingPathComponent(".gemini/antigravity-unified-session"))
+        try unifiedSession.write(Data())
+
+        let store = DesktopCredentials(
+            keychain: legacyKeychain,
+            fallback: file,
+            unifiedKeychain: unifiedKeychain,
+            unifiedFallback: unifiedFallback,
+            unifiedSession: unifiedSession
+        )
+        let preSwitchRaw = try XCTUnwrap(try store.read())
+        // Existing vault only has old legacy Alpha and Beta.
+        let vault = MemoryVault(Fixtures.twoAccounts(), trace: trace)
+        let app = MemoryLifecycle(running: true, trace: trace)
+        let engine = SwitcherEngine(credentials: store, storage: vault, app: app, lock: MemoryOperationLock(trace: trace))
+
+        // 1. Status recognizes Unified Alpha as existing legacy Vault account Alpha.
+        let initialStatus = try await engine.status()
+        XCTAssertEqual(initialStatus.currentAccountID, Fixtures.alphaID)
+        XCTAssertEqual(initialStatus.currentLabel, "Alpha")
+
+        // 2. Switching to Legacy Beta refreshes Alpha to CLEAN unified snapshot, clears unified slot, and preserves lossless undo.
+        try await engine.switchAccount(id: Fixtures.betaID)
+        XCTAssertEqual(legacyKeychain.value, Fixtures.beta)
+        XCTAssertEqual(try file.read(), Fixtures.beta)
+        XCTAssertNil(unifiedKeychain.value)
+        XCTAssertNil(try unifiedFallback.read())
+        XCTAssertNil(try unifiedSession.read())
+        let refreshedAlpha = try XCTUnwrap(vault.value.accounts.first(where: { $0.id == Fixtures.alphaID }))
+        XCTAssertEqual(
+            try CredentialSnapshot(refreshedAlpha.credential),
+            CredentialSnapshot(keychain: nil, fallback: nil, unifiedKeychain: unifiedAlpha, unifiedFallback: nil, unifiedSession: Data())
+        )
+        XCTAssertEqual(vault.value.undo?.credential, preSwitchRaw)
+
+        // 3. Undo restores the exact pre-switch state across all 5 locations.
+        try await engine.undo()
+        XCTAssertEqual(try store.read(), preSwitchRaw)
+        XCTAssertEqual(unifiedKeychain.value, unifiedAlpha)
+        XCTAssertEqual(try unifiedSession.read(), Data())
+        XCTAssertEqual(legacyKeychain.value, Fixtures.beta)
+
+        // 4. Add account from Unified Alpha clears all 5 stores and waits until BOTH unifiedKeychain and unifiedSession settle.
+        let addResult = try await engine.addAccount(
+            name: "Gamma",
+            timeout: .seconds(2),
+            pollInterval: .milliseconds(15)
+        ) { preparation in
+            XCTAssertEqual(preparation, AddPreparationResult(alreadySignedOut: false, autoSavedAccountName: nil, preservedAccountName: "Alpha"))
+            XCTAssertNil(legacyKeychain.value)
+            XCTAssertNil(try? self.file.read())
+            XCTAssertNil(unifiedKeychain.value)
+            XCTAssertNil(try? unifiedFallback.read())
+            XCTAssertNil(try? unifiedSession.read())
+            // Simulate partial unified login: keychain written before marker file.
+            unifiedKeychain.simulateExternalChange(unifiedGamma)
+            Task {
+                try? await Task.sleep(for: .milliseconds(40))
+                try? unifiedSession.write(Data())
+            }
+        }
+        XCTAssertEqual(addResult.savedAccountName, "Gamma")
+        XCTAssertFalse(addResult.refreshedExistingAccount)
+        let savedGamma = try XCTUnwrap(vault.value.accounts.first(where: { $0.name == "Gamma" }))
+        XCTAssertEqual(
+            try CredentialSnapshot(savedGamma.credential),
+            CredentialSnapshot(keychain: nil, fallback: nil, unifiedKeychain: unifiedGamma, unifiedFallback: nil, unifiedSession: Data())
+        )
+
+        // 5. Switch cleanly from Unified Gamma back to Unified Alpha.
+        try await engine.switchAccount(id: Fixtures.alphaID)
+        XCTAssertEqual(unifiedKeychain.value, unifiedAlpha)
+        XCTAssertEqual(try unifiedSession.read(), Data())
+        XCTAssertNil(legacyKeychain.value)
+        XCTAssertNil(try file.read())
+    }
+
+    func testUnifiedPartialWriteFailureRollsBackAllFiveStores() async throws {
+        let trace = Trace()
+        let unifiedBeta = Fixtures.wrapped(Data(#"{"token":{"access_token":"ub","refresh_token":"urb"},"unified":true,"id_token_email":"beta@example.test"}"#.utf8))
+        let unifiedBetaSnapshot = try XCTUnwrap(CredentialSnapshot(
+            keychain: nil,
+            fallback: nil,
+            unifiedKeychain: unifiedBeta,
+            unifiedFallback: nil,
+            unifiedSession: Data()
+        ).encoded())
+
+        let legacyKeychain = MemoryCredentials(Fixtures.alpha, trace: trace)
+        try file.write(Fixtures.alpha)
+        let unifiedKeychain = MemoryCredentials(nil, trace: trace)
+        let unifiedFallback = FallbackCredentialFile(url: directory.appendingPathComponent(".gemini/jetski-standalone-oauth-token-unified"))
+        let unifiedSession = FallbackCredentialFile(url: directory.appendingPathComponent(".gemini/antigravity-unified-session"))
+        let store = DesktopCredentials(
+            keychain: legacyKeychain,
+            fallback: file,
+            unifiedKeychain: unifiedKeychain,
+            unifiedFallback: unifiedFallback,
+            unifiedSession: unifiedSession
+        )
+        let original = try store.read()
+
+        var vaultData = Vault()
+        vaultData.accounts = [
+            SavedAccount(id: Fixtures.alphaID, name: "Alpha", savedAt: Date(timeIntervalSince1970: 1), credential: Fixtures.alpha),
+            SavedAccount(id: Fixtures.betaID, name: "Beta", savedAt: Date(timeIntervalSince1970: 2), credential: unifiedBetaSnapshot)
+        ]
+        let vault = MemoryVault(vaultData, trace: trace)
+        let app = MemoryLifecycle(running: true, trace: trace)
+        let markerURL = unifiedSession.url
+        unifiedKeychain.state.withValue { state in
+            state.beforeWrite = { requested in
+                if requested == unifiedBeta {
+                    do { try FileManager.default.createDirectory(at: markerURL, withIntermediateDirectories: true) }
+                    catch { XCTFail("Unable to inject unifiedSession write failure: (error)") }
+                }
+            }
+        }
+        app.state.withValue { state in
+            state.afterStop = { count in
+                if count == 2 {
+                    do { try FileManager.default.removeItem(at: markerURL) }
+                    catch { XCTFail("Unable to clear injected failure: (error)") }
+                }
+            }
+        }
+
+        let engine = SwitcherEngine(credentials: store, storage: vault, app: app, lock: MemoryOperationLock(trace: trace))
+        await expectFailure { try await engine.switchAccount(id: Fixtures.betaID) }
+        XCTAssertEqual(try store.read(), original)
+        XCTAssertEqual(legacyKeychain.value, Fixtures.alpha)
+        XCTAssertEqual(try file.read(), Fixtures.alpha)
+        XCTAssertNil(unifiedKeychain.value)
+        XCTAssertNil(try unifiedSession.read())
+        XCTAssertNil(vault.value.pending)
+        XCTAssertTrue(app.running)
+    }
 }

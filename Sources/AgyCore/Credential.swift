@@ -23,21 +23,30 @@ public struct Credential {
     public init(_ raw: Data) throws {
         let snapshot = try CredentialSnapshot(raw)
         guard let active = try snapshot.activeCredential(), !active.isEmpty else { throw Self.invalid }
-        let json = try CredentialSnapshot.keychainJSON(active)
+        let parsed = try Self.parseItem(active)
+        email = parsed.email
+        identity = parsed.identity
+        if snapshot.activeKeychain != nil, let fallback = snapshot.activeFallback, fallback != active,
+           let other = try? Self.parseItem(fallback), other.identity != identity {
+            throw SwitcherError.message("Antigravity 的钥匙串与回退文件包含不同账号，无法确定当前登录身份。请在 App 中确认账号后重试。")
+        }
+    }
+
+    private static func parseItem(_ item: Data) throws -> (identity: String, email: String?) {
+        let json = try CredentialSnapshot.keychainJSON(item)
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
               let token = root["token"] as? [String: Any],
               let refresh = token["refresh_token"] as? String, !refresh.isEmpty,
               let access = token["access_token"] as? String, !access.isEmpty else { throw Self.invalid }
         let address = (root["id_token_email"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        email = address.flatMap { $0.isEmpty ? nil : $0 }
-        if let email { identity = "email:" + email.lowercased() }
-        else {
+        let email = address.flatMap { $0.isEmpty ? nil : $0 }
+        let identity: String
+        if let email {
+            identity = "email:" + email.lowercased()
+        } else {
             identity = "refresh:" + (try Self.refreshDigest(refresh))
         }
-        if snapshot.keychain != nil, let fallback = snapshot.fallback, fallback != active,
-           let other = try? Credential(fallback), other.identity != identity {
-            throw SwitcherError.message("Antigravity 的钥匙串与回退文件包含不同账号，无法确定当前登录身份。请在 App 中确认账号后重试。")
-        }
+        return (identity, email)
     }
 
     private static let invalid = SwitcherError.message("未找到可恢复的 Desktop 登录凭据。请先在 Antigravity 中登录，再保存当前账号。")

@@ -43,6 +43,7 @@ public actor SwitcherEngine {
             throw SwitcherError.message("当前尚未登录。请先在 Antigravity 中登录一次。")
         }
         let current = try Credential(raw)
+        let stored = try CredentialSnapshot.normalizedAccountCredential(raw)
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let id = matching(current, in: vault)
         let existingName = vault.accounts.first(where: { $0.id == id })?.name
@@ -56,12 +57,12 @@ public actor SwitcherEngine {
             throw SwitcherError.message("这个名称已用于另一个账号，请换一个名称。")
         }
         if let index = vault.accounts.firstIndex(where: { $0.id == id }) {
-            vault.accounts[index].credential = raw
+            vault.accounts[index].credential = stored
             vault.accounts[index].name = label
             vault.accounts[index].savedAt = Date()
         } else {
             guard vault.accounts.count < 50 else { throw SwitcherError.message("已达到账号保存上限。") }
-            vault.accounts.append(SavedAccount(name: label, credential: raw))
+            vault.accounts.append(SavedAccount(name: label, credential: stored))
         }
         try storage.save(vault)
     }
@@ -294,9 +295,10 @@ public actor SwitcherEngine {
             var pointAccountID: UUID?
 
             if let original, let originalIdentity {
+                let stored = try CredentialSnapshot.normalizedAccountCredential(original)
                 if let existingID = matching(originalIdentity, in: next),
                    let index = next.accounts.firstIndex(where: { $0.id == existingID }) {
-                    next.accounts[index].credential = original
+                    next.accounts[index].credential = stored
                     next.accounts[index].savedAt = Date()
                     preservedName = next.accounts[index].name
                     pointAccountID = existingID
@@ -304,7 +306,7 @@ public actor SwitcherEngine {
                     guard next.accounts.count < 50 else { throw SwitcherError.message("已达到账号保存上限。") }
                     let label = automaticName(for: originalIdentity, in: next,
                                               excluding: requestedName.isEmpty ? nil : requestedName)
-                    let saved = SavedAccount(name: label, credential: original)
+                    let saved = SavedAccount(name: label, credential: stored)
                     next.accounts.append(saved)
                     autoSavedName = label
                     pointAccountID = saved.id
@@ -409,10 +411,11 @@ public actor SwitcherEngine {
             throw SwitcherError.message("未检测到已登录的新账号凭据。请确认已在 Antigravity 完成登录后运行 agy-switcher save。")
         }
         let current = try Credential(raw)
+        let stored = try CredentialSnapshot.normalizedAccountCredential(raw)
         if let existingID = matching(current, in: vault),
            let index = vault.accounts.firstIndex(where: { $0.id == existingID }) {
             let existingName = vault.accounts[index].name
-            vault.accounts[index].credential = raw
+            vault.accounts[index].credential = stored
             vault.accounts[index].savedAt = Date()
             try storage.save(vault)
             let ignored = (!requestedName.isEmpty && requestedName != existingName) ? requestedName : nil
@@ -434,7 +437,7 @@ public actor SwitcherEngine {
         } else {
             label = automaticName(for: current, in: vault)
         }
-        vault.accounts.append(SavedAccount(name: label, credential: raw))
+        vault.accounts.append(SavedAccount(name: label, credential: stored))
         try storage.save(vault)
         return AddAccountResult(
             preparation: preparation,
@@ -585,7 +588,7 @@ public actor SwitcherEngine {
     private func refresh(_ raw: Data, in vault: inout Vault) {
         guard let identity = try? Credential(raw),
               let index = vault.accounts.firstIndex(where: { (try? Credential($0.credential).identity) == identity.identity }) else { return }
-        vault.accounts[index].credential = raw
+        vault.accounts[index].credential = (try? CredentialSnapshot.normalizedAccountCredential(raw)) ?? raw
         vault.accounts[index].savedAt = Date()
     }
 

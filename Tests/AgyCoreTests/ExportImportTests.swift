@@ -362,4 +362,27 @@ final class ExportImportTests: XCTestCase {
         XCTAssertThrowsError(try ExportFileStore.write(Data("bad".utf8), to: symlinkURL, overwrite: true))
         #endif
     }
+
+    func testBundleRoundTripPreservesUnifiedAndLegacySnapshots() throws {
+        let unifiedAlpha = Fixtures.wrapped(Data(#"{"token":{"access_token":"ua","refresh_token":"ura"},"auth_method":"consumer","unified":true,"id_token_email":"alpha@example.test","writer_id":"w1"}"#.utf8))
+        let unifiedSnapshot = try XCTUnwrap(CredentialSnapshot(
+            keychain: nil,
+            fallback: nil,
+            unifiedKeychain: unifiedAlpha,
+            unifiedFallback: nil,
+            unifiedSession: Data()
+        ).encoded())
+        let payload = ExportPayload(
+            exportedAt: Date(timeIntervalSince1970: 1_750_000_000),
+            accounts: [
+                ExportedAccount(name: "统一会话", savedAt: Date(timeIntervalSince1970: 100), credential: unifiedSnapshot),
+                ExportedAccount(name: "旧版账号", savedAt: Date(timeIntervalSince1970: 200), credential: Fixtures.beta)
+            ]
+        )
+        let sealed = try ExportBundle.seal(payload, passphrase: passphrase)
+        let opened = try ExportBundle.open(sealed, passphrase: passphrase)
+        XCTAssertEqual(opened, payload)
+        XCTAssertTrue(try CredentialSnapshot(opened.accounts[0].credential).isUnifiedSession)
+        XCTAssertFalse(try CredentialSnapshot(opened.accounts[1].credential).isUnifiedSession)
+    }
 }

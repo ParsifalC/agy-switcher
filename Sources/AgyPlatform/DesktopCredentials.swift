@@ -4,30 +4,72 @@ import Darwin
 #endif
 import AgyCore
 
-/// The engine journals this entire value before either backing store is changed.
+/// The engine journals this entire value before any backing store is changed.
 public final class DesktopCredentials: CredentialStore {
     private let keychain: CredentialStore
-    private let fallback: FallbackCredentialFile
+    private let fallback: CredentialStore
+    private let unifiedKeychain: CredentialStore?
+    private let unifiedFallback: CredentialStore?
+    private let unifiedSession: CredentialStore?
 
-    public init(keychain: CredentialStore, fallback: FallbackCredentialFile) {
+    public init(
+        keychain: CredentialStore,
+        fallback: CredentialStore,
+        unifiedKeychain: CredentialStore? = nil,
+        unifiedFallback: CredentialStore? = nil,
+        unifiedSession: CredentialStore? = nil
+    ) {
         self.keychain = keychain
         self.fallback = fallback
+        self.unifiedKeychain = unifiedKeychain
+        self.unifiedFallback = unifiedFallback
+        self.unifiedSession = unifiedSession
     }
 
     public func read() throws -> Data? {
         let primary = try keychain.read()
         let file = try fallback.read()
-        guard try keychain.read() == primary, try fallback.read() == file else {
+        let unifiedPrimary = try unifiedKeychain?.read()
+        let unifiedFile = try unifiedFallback?.read()
+        let unifiedMarker = try unifiedSession?.read()
+        guard try keychain.read() == primary,
+              try fallback.read() == file,
+              try unifiedKeychain?.read() == unifiedPrimary,
+              try unifiedFallback?.read() == unifiedFile,
+              try unifiedSession?.read() == unifiedMarker else {
             throw SwitcherError.message("Antigravity 登录凭据正在更新，请稍后重试。")
         }
-        return try CredentialSnapshot(keychain: primary, fallback: file).encoded()
+        return try CredentialSnapshot(
+            keychain: primary,
+            fallback: file,
+            unifiedKeychain: unifiedPrimary,
+            unifiedFallback: unifiedFile,
+            unifiedSession: unifiedMarker
+        ).encoded()
     }
 
     public func write(_ value: Data?) throws {
         let snapshot = try value.map(CredentialSnapshot.init)
+        if let snapshot,
+           (snapshot.unifiedKeychain != nil && unifiedKeychain == nil)
+            || (snapshot.unifiedFallback != nil && unifiedFallback == nil)
+            || (snapshot.unifiedSession != nil && unifiedSession == nil) {
+            throw SwitcherError.message("当前凭据存储未配置 Unified Session 位置，已停止写入并保留原数据。")
+        }
         // A failure after the first write propagates to the engine and its durable journal.
-        try keychain.write(snapshot?.keychain)
-        try fallback.write(snapshot?.fallback)
+        if snapshot?.isUnifiedSession == true {
+            try unifiedKeychain?.write(snapshot?.unifiedKeychain)
+            try unifiedFallback?.write(snapshot?.unifiedFallback)
+            try unifiedSession?.write(snapshot?.unifiedSession)
+            try keychain.write(snapshot?.keychain)
+            try fallback.write(snapshot?.fallback)
+        } else {
+            try unifiedSession?.write(nil)
+            try keychain.write(snapshot?.keychain)
+            try fallback.write(snapshot?.fallback)
+            try unifiedKeychain?.write(snapshot?.unifiedKeychain)
+            try unifiedFallback?.write(snapshot?.unifiedFallback)
+        }
     }
 }
 
